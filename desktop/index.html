@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowSpace 3.0 RC1 — Tasks, Reminders and Notes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            asana: {
+              sidebar: '#242C39',
+              sidebarHover: '#2E2F33',
+              sidebarActive: '#3A3B40',
+              coral: '#4266A9',
+              coralHover: '#34548E',
+              canvas: '#F7F8FA',
+              border: '#E7EAF0',
+              text: '#242C39',
+              muted: '#667085',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #F7F8FA;
+      color: #242C39;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #D6D5D4;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #B4B3B2;
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0.6; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .drawer-enter {
+      animation: slideInRight 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    :root { --ink:#242c39; --muted:#667085; --line:#e7eaf0; --accent:#4266a9; }
+    body { background:#f7f8fa; }
+    #sidebar { background:#f8f9fb; color:var(--ink); border-right:1px solid var(--line); }
+    #sidebar > div:first-child, #sidebar > div:last-child { border-color:var(--line); }
+    #sidebar > div:last-child { background:#f8f9fb; }
+    #sidebar .nav-item, #sidebar .cat-btn { color:#596476; min-height:35px; }
+    #sidebar .nav-item:hover, #sidebar .cat-btn:hover { background:#eef1f6; color:var(--ink); }
+    #sidebar .nav-item[aria-current="page"], #sidebar .cat-btn[aria-pressed="true"] { color:#365b9b; background:#e8eef9; font-weight:600; }
+    #sidebar nav p { color:#8a94a5; letter-spacing:.065em; }
+    #sidebar [id^="badge-"] { color:#7b879a; background:transparent; font-variant-numeric:tabular-nums; }
+    #sidebar #user-name { color:var(--ink); }
+    #sidebar #user-email, #sidebar #btn-logout, #sidebar #btn-close-sidebar { color:var(--muted); }
+    #sidebar #create-dropdown { background:white; border:1px solid var(--line); box-shadow:0 8px 28px #25364b12; }
+    #sidebar #create-dropdown button { color:var(--ink); }
+    #sidebar #create-dropdown button:hover { background:#f0f3f8; }
+    #sidebar #sync-status-text { color:#427a63; }
+    #sidebar .animate-ping { animation:none; opacity:0; }
+    #btn-create-menu { box-shadow:none; }
+    #app-shell header { height:64px; }
+    #view-title { font-size:19px; letter-spacing:-.045em; }
+    #search-input { border-radius:8px; }
+    .calendar-type-btn[aria-pressed="true"], .status-filter[aria-pressed="true"] { background:#e8eef9; color:#365b9b; }
+    #detail-drawer { box-shadow:-12px 0 50px #263b5514; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid #7195d2; outline-offset:2px; }
+    .calendar-mode { padding:0 !important; background:#fff; }
+    .calendar-shell { min-height:100%; display:flex; flex-direction:column; }
+    .calendar-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:18px 24px; flex-wrap:wrap; }
+    .calendar-month { font-size:23px; font-weight:600; letter-spacing:-.045em; line-height:1.2; text-transform:capitalize; }
+    .calendar-caption { color:var(--muted); font-size:11px; margin-top:5px; }
+    .cal-controls { display:flex; gap:6px; align-items:center; }
+    .cal-control { display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:7px; height:32px; min-width:32px; padding:0 10px; color:#495568; font-size:12px; font-weight:500; background:white; }
+    .cal-control:hover { background:#f4f6fa; }
+    .cal-control svg { width:15px; height:15px; }
+    .calendar-scroll { overflow-x:auto; flex:1; display:flex; flex-direction:column; }
+    .calendar-weekdays, .calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); min-width:790px; }
+    .calendar-weekdays { border-block:1px solid var(--line); background:#fafbfc; }
+    .calendar-weekdays div { padding:10px 12px; font-size:11px; font-weight:500; color:#718096; }
+    .calendar-grid { flex:1; grid-auto-rows:minmax(136px,1fr); }
+    .cal-day { min-width:0; padding:7px 7px 9px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:4px; background:white; }
+    .cal-day:nth-child(7n) { border-right:0; }
+    .cal-day.weekend { background:#fcfcfd; }
+    .cal-day.outside { background:#f8f9fb; }
+    .cal-day.outside .cal-number { color:#9aa3b2; }
+    .cal-day.today { background:#f7f9fe; }
+    .cal-day-head { display:flex; align-items:center; justify-content:space-between; min-height:25px; margin-bottom:2px; padding:0 2px; }
+    .cal-number { display:inline-flex; align-items:center; justify-content:center; min-width:25px; height:25px; color:#505a6b; font-size:12px; font-weight:500; }
+    .today .cal-number { background:var(--accent); color:white; border-radius:8px; font-weight:600; }
+    .cal-add { opacity:0; color:#718096; width:25px; height:25px; border-radius:6px; font-size:19px; line-height:1; }
+    .cal-day:hover .cal-add, .cal-day:focus-within .cal-add { opacity:1; }
+    .cal-add:hover { background:#e8eef9; color:var(--accent); }
+    .cal-event { min-width:0; display:flex; align-items:center; gap:5px; padding:5px 6px; border:1px solid color-mix(in srgb,var(--event-color) 17%,white); border-radius:6px; background:color-mix(in srgb,var(--event-color) 9%,white); color:#334155; min-height:30px; }
+    .cal-event-open[draggable="true"] { cursor:grab; user-select:none; -webkit-user-select:none; }
+    .cal-event-open[draggable="true"]:active { cursor:grabbing; }
+    .cal-event.drag-source { opacity:.4; }
+    .cal-day.drop-target { background:#edf3ff; box-shadow:inset 0 0 0 2px #7195d2; }
+    .cal-event.move-pending { opacity:.55; }
+    .cal-event.move-pending button { cursor:wait; }
+    .cal-drag-hint { color:var(--muted); font-size:11px; display:flex; align-items:center; gap:5px; margin-right:6px; }
+    .cal-drag-hint svg { width:14px; height:14px; }
+    @media (hover:none), (max-width:800px) { .cal-drag-hint {display:none;} }
+    .cal-event:hover { border-color:color-mix(in srgb,var(--event-color) 50%,white); }
+    .cal-check { display:grid; place-items:center; width:15px; height:15px; border:1px solid color-mix(in srgb,var(--event-color) 55%,#a6afbd); border-radius:50%; color:transparent; flex-shrink:0; }
+    .cal-check:hover { color:var(--event-color); background:white; }
+    .cal-check svg { width:10px; height:10px; }
+    .cal-event.done { background:#f4f5f7; border-color:#e9ecf0; color:#818b9b; }
+    .cal-event.done .cal-check { background:#e3e8ee; color:#657386; border-color:#d4dce4; }
+    .cal-event.done .cal-event-title { text-decoration:line-through; }
+    .cal-event-open { display:flex; align-items:center; gap:4px; min-width:0; flex:1; text-align:left; }
+    .cal-event-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; font-weight:500; flex:1; }
+    .cal-event-time { color:inherit; opacity:.78; font-size:10px; font-variant-numeric:tabular-nums; flex-shrink:0; }
+    .cal-repeat { flex-shrink:0; width:12px; height:12px; color:inherit; opacity:.7; }
+    .cal-more { align-self:flex-start; padding:3px 5px; color:#667085; font-size:11px; border-radius:4px; }
+    .cal-more:hover { background:#edf1f7; color:var(--accent); }
+    .cal-event.overdue:not(.done) .cal-event-time { color:#a74b48; }
+    @media (max-width:1023px) { .calendar-toolbar { padding:14px 16px; } }
+    @media (hover:none) { .cal-add { opacity:1; } }
+    @media (max-width:640px) { .calendar-weekdays,.calendar-grid { min-width:735px; } .calendar-month {font-size:20px;} #view-title {font-size:16px;} }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
+
+    /* FlowSpace 2.3 — subtle calendar interactions and structured recurrence editor */
+    .cal-day { cursor:pointer; transition:background .16s ease,box-shadow .16s ease; }
+    .cal-day:hover { background:#f7f9fc; }
+    .cal-day.today:hover { background:#f1f5fc; }
+    .cal-day.drop-target { background:#edf3fc; box-shadow:inset 0 0 0 1.5px #a3b8da; }
+    .cal-event { cursor:default; transition:background .16s ease,border-color .16s ease,opacity .16s ease,box-shadow .16s ease; }
+    .cal-event.drag-source { opacity:.45; }
+    .cal-event.projected { border-style:dashed; background:color-mix(in srgb,var(--event-color) 5%,white); color:#58677b; }
+    .cal-event.projected .cal-event-open { cursor:pointer; }
+    .cal-projected-mark { width:15px;height:15px;flex-shrink:0;display:grid;place-items:center;color:var(--event-color);opacity:.8; }
+    .cal-projected-mark svg { width:12px;height:12px; }
+    .cal-projection-toggle { gap:6px; white-space:nowrap; }
+    .cal-projection-toggle[aria-pressed="true"] { color:#4266a9;background:#f0f4fb;border-color:#dce5f4; }
+    .cal-projection-toggle svg {width:14px;height:14px;}
+    .cal-projection-note { font-size:10px;color:#7a8595;margin-top:5px;line-height:1.45; }
+    .cal-create-menu { position:fixed; z-index:39; width:210px; padding:6px; background:white; border:1px solid #e3e8ef; border-radius:12px; box-shadow:0 10px 35px #263b551c; animation:calAppear .14s ease-out; }
+    .cal-create-menu[hidden] { display:none; }
+    @keyframes calAppear { from {opacity:0;transform:translateY(-4px) scale(.98)} to {opacity:1;transform:translateY(0) scale(1)} }
+    .cal-create-label {padding:6px 9px 7px;color:#778397;font-size:11px;text-transform:capitalize;}
+    .cal-create-menu button { display:flex;align-items:center;gap:9px;width:100%;padding:9px;border-radius:7px;text-align:left;color:#344154;font-size:12px;transition:background .14s; }
+    .cal-create-menu button:hover,.cal-create-menu button:focus-visible {background:#eef3fa;}
+    .cal-create-menu svg {width:16px;height:16px;color:#5977a8;flex-shrink:0;}
+    .rec-time-grid { display:grid;gap:7px;margin-top:8px; }
+    .rec-time-row {background:white;border:1px solid #e5e9f0;border-radius:9px;padding:9px;display:grid;gap:7px;}
+    .rec-time-head {display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:600;color:#475569;}
+    .rec-time-chips {display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+    .rec-chip {display:inline-flex;align-items:center;gap:4px;background:#edf2fa;border:1px solid #e0e8f5;border-radius:6px;padding:4px 5px 4px 8px;font-size:12px;font-variant-numeric:tabular-nums;color:#3f5b85;}
+    .rec-chip button {width:18px;height:18px;border-radius:4px;color:#71839e;font-size:15px;line-height:1;}
+    .rec-chip button:hover {background:#dbe5f4;color:#304f80;}
+    .rec-time-add {display:flex;align-items:center;gap:5px;}
+    .rec-time-add input {min-width:0;width:105px;background:#fff;border:1px solid #dfe5ee;border-radius:6px;padding:4px 6px;font-size:12px;color:#475569;}
+    .rec-time-add button {border-radius:6px;background:#f0f4fa;color:#4266a9;padding:5px 9px;font-size:11px;font-weight:500;white-space:nowrap;}
+    .rec-time-add button:hover {background:#e2eaf7;}
+    .rec-time-empty,.rec-time-help {font-size:11px;color:#778397;line-height:1.5;}
+    .rec-raw {margin-top:9px;font-size:11px;color:#667085;}
+    .rec-raw summary {cursor:pointer;}
+    .rec-raw input {width:100%;margin-top:7px;border:1px solid #dfe5ee;background:white;border-radius:6px;padding:7px;font-size:11px;}
+    .rec-warning {color:#996b36;font-size:11px;line-height:1.5;margin-top:6px;}
+    .calendar-type-btn {color:#667085;}
+    .calendar-type-btn:hover {background:#f1f4f9;color:#365b9b;}
+    .calendar-type-btn[aria-pressed="true"] {background:#e8eef9;color:#365b9b;}
+    .projected-edit-note {padding:10px 12px;background:#f1f5fb;border:1px solid #dce6f4;border-radius:9px;color:#48658b;font-size:12px;line-height:1.5;}
+
+    #backup-settings-open {color:var(--muted);}
+    #backup-settings-open:hover {background:#e9eef7;color:#4266A9;}
+    #backup-dialog, #sync-diagnostics {position:fixed;inset:0;margin:auto;width:min(570px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;border:1px solid #e3e8ef;border-radius:18px;background:white;color:#242c39;padding:25px;box-shadow:0 18px 70px #24344b20;z-index:100;}
+    #backup-dialog::backdrop, #sync-diagnostics::backdrop {background:#25324735;backdrop-filter:blur(2px);}
+    .bk-section {border-top:1px solid #e7eaf0;padding:17px 0;display:grid;gap:10px;}
+    .bk-row {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .bk-title {font-size:14px;font-weight:600;} .bk-muted {font-size:12px;color:#667085;line-height:1.5;}
+    .bk-btn {border:1px solid #e1e6ed;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:500;background:white;color:#42536a;transition:background .15s;cursor:pointer;}
+    .bk-btn:hover {background:#edf2fa;} .bk-btn:disabled {opacity:.45;cursor:wait;}
+    .bk-primary {background:#4266a9;color:white;border-color:#4266a9;} .bk-primary:hover {background:#36578f;}
+    .bk-time {border:1px solid #e1e6ed;border-radius:8px;padding:6px 10px;font-size:13px;}
+    .bk-check {width:17px;height:17px;accent-color:#4266a9;}
+    #bk-message {font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
+  </style>
+</head>
+<body class="h-screen overflow-hidden antialiased selection:bg-rose-100 selection:text-rose-900">
+
+  <!-- PANTALLA DE CARGA INICIAL -->
+  <div id="auth-loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F7F8FA]">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#4266A9] to-[#7195D2] flex items-center justify-center shadow-md">
+        <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="7" r="3"></circle>
+          <circle cx="7" cy="16" r="3"></circle>
+          <circle cx="17" cy="16" r="3"></circle>
+        </svg>
+      </div>
+      <span class="text-xl font-bold tracking-tight text-[#242C39]">FlowSpace</span>
+    </div>
+    <div class="w-6 h-6 border-2 border-[#4266A9] border-t-transparent rounded-full animate-spin"></div>
+    <p class="mt-3 text-sm text-[#667085]">Connecting to your workspace...</p>
+  </div>
+
+  <!-- PANTALLA DE LOGIN -->
+  <div id="login-view" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-[#F7F8FA] p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-[#E7EAF0] shadow-xl p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#4266A9] to-[#7195D2] flex items-center justify-center shadow-sm">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="7" r="3"></circle>
+            <circle cx="7" cy="16" r="3"></circle>
+            <circle cx="17" cy="16" r="3"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-[#242C39]">FlowSpace</h1>
+          <p class="text-xs text-[#667085]">Tasks, reminders and notes in real time</p>
+        </div>
+      </div>
+
+      <h2 class="text-2xl font-semibold text-[#242C39] mb-2">Organize your day with clarity</h2>
+      <p class="text-sm text-[#667085] mb-6 leading-relaxed">
+        Sign in with Google to instantly sync your tasks, recurring reminders and notes.
+      </p>
+
+      <div id="login-error" class="hidden mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+      <button id="btn-google-login" type="button"
+        class="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl bg-[#242C39] hover:bg-[#323336] text-white font-medium text-sm transition shadow-sm cursor-pointer">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.77 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.91 6.16-4.91z"/>
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.72 2.88c2.18-2.01 3.7-4.97 3.7-8.7z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+          <path fill="#34A853" d="M12 23c3.24 0 5.95-1.08 7.93-2.91l-3.72-2.88c-1.08.72-2.45 1.16-4.21 1.16-2.86 0-5.29-2.31-6.16-4.91l-3.66 2.84C3.99 20.53 7.7 23 12 23z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </button>
+
+      <div class="mt-6 pt-5 border-t border-[#E7EAF0] flex items-center justify-between text-[11px] text-[#667085]">
+        <span class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Live Firestore sync
+        </span>
+        <span>Personal workspace</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="app-shell" class="hidden h-screen flex overflow-hidden">
+
+    <!-- BACKDROP MÓVIL SIDEBAR -->
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 z-20 bg-black/40 lg:hidden"></div>
+
+    <!-- SIDEBAR ESTILO ASANA -->
+    <aside id="sidebar"
+      class="fixed lg:static inset-y-0 left-0 z-30 w-56 bg-[#242C39] text-white flex flex-col shrink-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Brand -->
+      <div class="h-14 px-4 flex items-center justify-between border-b border-white/10">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#4266A9] to-[#7195D2] flex items-center justify-center">
+            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="7" r="3"></circle>
+              <circle cx="7" cy="16" r="3"></circle>
+              <circle cx="17" cy="16" r="3"></circle>
+            </svg>
+          </div>
+          <span class="font-semibold text-sm tracking-tight">FlowSpace</span>
+        </div>
+        <button id="btn-close-sidebar" class="lg:hidden p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Botón Crear rápido -->
+      <div class="p-3">
+        <div class="relative">
+          <button id="btn-create-menu" type="button"
+            class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#4266A9] hover:bg-[#34548E] text-white text-sm font-medium transition shadow-sm cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+            </svg>
+            <span>Create new</span>
+          </button>
+          <div id="create-dropdown"
+            class="hidden absolute left-0 right-0 mt-1.5 bg-[#2A2B2E] border border-white/10 rounded-xl shadow-xl py-1.5 z-40">
+            <button data-create="TASK" class="w-full px-3.5 py-2 text-left text-xs text-white/90 hover:bg-white/10 flex items-center gap-2.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span> New task
+            </button>
+            <button data-create="REMINDER" class="w-full px-3.5 py-2 text-left text-xs text-white/90 hover:bg-white/10 flex items-center gap-2.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span> New reminder
+            </button>
+            <button data-create="NOTE" class="w-full px-3.5 py-2 text-left text-xs text-white/90 hover:bg-white/10 flex items-center gap-2.5">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span> New note
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación principal -->
+      <nav class="flex-1 overflow-y-auto custom-scrollbar px-2.5 space-y-1">
+        <p class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">Workspace</p>
+
+        <button data-nav="CALENDAR" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition">
+          <span class="flex items-center gap-2.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Calendar</span></span>
+        </button>
+
+        <button data-nav="HOME" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+            </svg>
+            <span>Home</span>
+          </span>
+          <span id="badge-home" class="text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/70">0</span>
+        </button>
+
+        <button data-nav="TASKS" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <span>My Tasks</span>
+          </span>
+          <span id="badge-tasks" class="text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/70">0</span>
+        </button>
+
+        <button data-nav="REMINDERS" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+            </svg>
+            <span>Reminders</span>
+          </span>
+          <span id="badge-reminders" class="text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/70">0</span>
+        </button>
+
+        <button data-nav="NOTES" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span>Notes</span>
+          </span>
+          <span id="badge-notes" class="text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/70">0</span>
+        </button>
+
+        <!-- Categories / Proyectos -->
+        <div class="pt-4">
+          <div class="flex items-center justify-between px-2.5 pb-1">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-white/40">Categories</p>
+            <button id="btn-clear-category" class="hidden text-[10px] text-[#4266A9] hover:underline">Show all</button>
+          </div>
+          <div id="sidebar-categories" class="space-y-0.5"></div>
+        </div>
+        <div class="pt-5"><button id="backup-settings-open" class="backup-settings-button w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-white/80 hover:bg-[#2E2F33] transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Settings &amp; backups</button></div>
+      </nav>
+
+      <!-- Estado de sincronización y perfil -->
+      <div class="p-3 border-t border-white/10 bg-[#18191B]">
+        <div class="flex items-center gap-2 px-1 pb-2.5 text-[11px] text-emerald-400">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span id="sync-status-text">Live sync</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img id="user-avatar" src="" alt="Avatar" class="w-8 h-8 rounded-full object-cover bg-white/10 shrink-0" />
+            <div class="min-w-0">
+              <p id="user-name" class="text-xs font-medium text-white truncate"></p>
+              <p id="user-email" class="text-[10px] text-white/50 truncate"></p>
+            </div>
+          </div>
+          <button id="btn-logout" title="Sign out"
+            class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition shrink-0 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0 bg-[#F7F8FA]">
+      <!-- Topbar -->
+      <header class="h-14 bg-white border-b border-[#E7EAF0] px-4 lg:px-6 flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="btn-open-sidebar" class="lg:hidden p-1.5 rounded-lg text-[#667085] hover:bg-gray-100">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 id="view-title" class="text-base sm:text-lg font-semibold text-[#242C39] truncate">Home</h2>
+              <span id="active-category-pill" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-50 text-[#4266A9] border border-rose-200"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Buscador + Acciones -->
+        <div class="flex items-center gap-2.5">
+          <div class="relative hidden sm:block w-56 md:w-64">
+            <svg class="w-4 h-4 text-[#667085] absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <input id="search-input" type="text" placeholder="Search tasks, reminders, notes..."
+              class="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F7F8FA] border border-[#E7EAF0] rounded-full focus:outline-none focus:bg-white focus:border-[#4266A9] transition" />
+          </div>
+
+          <!-- Switcher List / Board (visible en Tareas/Reminders) -->
+          <div id="layout-switcher" class="hidden flex items-center bg-[#EEF1F5] p-0.5 rounded-lg border border-[#E7EAF0]">
+            <button data-layout="LIST" class="layout-btn px-2.5 py-1 text-xs font-medium rounded-md transition">List</button>
+            <button data-layout="BOARD" class="layout-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Board</button>
+            <button data-layout="CALENDAR" class="layout-btn px-2.5 py-1 text-xs font-medium rounded-md transition">Calendar</button>
+          </div>
+
+          <button id="btn-quick-add-top" type="button"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4266A9] hover:bg-[#34548E] text-white text-xs font-medium transition shadow-sm cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+            </svg>
+            <span id="quick-add-label">Add</span>
+            <svg id="quick-add-chevron" class="hidden w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Barra secundaria de filtros (Estado + Búsqueda móvil) -->
+      <div id="filter-bar" class="bg-white border-b border-[#E7EAF0] px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div id="calendar-type-tabs" class="hidden flex items-center gap-1.5" role="group" aria-label="Calendar item type">
+          <button type="button" data-calendar-type="TASK" class="calendar-type-btn px-3 py-1.5 rounded-md text-xs font-medium transition" aria-pressed="true">Tasks</button>
+          <button type="button" data-calendar-type="REMINDER" class="calendar-type-btn px-3 py-1.5 rounded-md text-xs font-medium transition" aria-pressed="false">Reminders</button>
+        </div>
+        <div id="status-tabs" class="flex items-center gap-1.5">
+          <button data-status="ALL" class="status-filter px-2.5 py-1 rounded-md text-xs font-medium transition">All</button>
+          <button data-status="PENDING" class="status-filter px-2.5 py-1 rounded-md text-xs font-medium transition">Pending</button>
+          <button data-status="COMPLETED" class="status-filter px-2.5 py-1 rounded-md text-xs font-medium transition">Completed</button>
+        </div>
+        <div class="sm:hidden w-full">
+          <input id="search-input-mobile" type="text" placeholder="Search..."
+            class="w-full px-3 py-1.5 text-xs bg-[#F7F8FA] border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+        </div>
+        <div class="hidden sm:flex items-center gap-2 text-xs text-[#667085]">
+          <span id="items-count-label"></span>
+        </div>
+      </div>
+
+      <!-- CONTENIDO DINÁMICO -->
+      <main id="main-content" class="flex-1 overflow-y-auto custom-scrollbar p-4 lg:p-6"></main>
+    </div>
+
+    <!-- PANEL LATERAL DERECHO ESTILO ASANA (DRAWER DE EDICIÓN/CREACIÓN) -->
+    <aside id="detail-drawer"
+      class="hidden fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] bg-white border-l border-[#E7EAF0] shadow-2xl flex flex-col drawer-enter">
+      <!-- Header Drawer -->
+      <div class="h-14 px-5 border-b border-[#E7EAF0] flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <button id="drawer-toggle-complete" type="button"
+            class="hidden flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+            <span id="drawer-complete-label">Mark complete</span>
+          </button>
+          <span id="drawer-mode-badge" class="text-xs font-semibold text-[#667085]">Details</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="drawer-delete-btn" type="button" title="Delete"
+            class="hidden p-1.5 rounded-lg text-[#667085] hover:text-red-600 hover:bg-red-50 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            </svg>
+          </button>
+          <button id="drawer-close-btn" type="button"
+            class="p-1.5 rounded-lg text-[#667085] hover:text-[#242C39] hover:bg-gray-100 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Formulario Reminder / Task -->
+      <form id="reminder-form" class="hidden flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+        <div id="projected-edit-note" class="projected-edit-note hidden" role="note"></div>
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Title *</label>
+          <input id="rem-title" type="text" required maxlength="300" placeholder="e.g. Review project deliverables"
+            class="w-full px-3 py-2 text-sm font-medium border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+          <div class="mt-1 flex justify-between text-[10px] text-[#667085]">
+            <span>Required (1–300 characters)</span>
+            <span id="rem-title-count">0/300</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Type</label>
+            <select id="rem-type"
+              class="w-full px-3 py-2 text-xs bg-white border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]">
+              <option value="TASK">Task</option>
+              <option value="REMINDER">Reminder</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Category</label>
+            <input id="rem-category" type="text" list="category-suggestions" placeholder="General"
+              class="w-full px-3 py-2 text-xs border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Date and time</label>
+          <input id="rem-datetime" type="datetime-local" required
+            class="w-full px-3 py-2 text-xs border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Description</label>
+          <textarea id="rem-description" rows="3" placeholder="Details, links or additional notes..."
+            class="w-full px-3 py-2 text-xs border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9] resize-y"></textarea>
+        </div>
+
+        <!-- Recurrence -->
+        <div class="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E7EAF0] space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-[#242C39]">Recurrence</span>
+            <select id="rem-recurrence-type"
+              class="px-2.5 py-1 text-xs bg-white border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]">
+              <option value="ONCE">Does not repeat</option>
+              <option value="DAILY">Daily</option>
+              <option value="WEEKLY">Weekly</option>
+              <option value="MONTHLY">Monthly</option>
+            </select>
+          </div>
+
+          <div id="rem-weekly-box" class="hidden space-y-1.5">
+            <label class="block text-[11px] text-[#667085]">Days of the week</label>
+            <div class="flex flex-wrap gap-1.5" id="weekday-pills">
+              <button type="button" data-day="2" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Mon</button>
+              <button type="button" data-day="3" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Tue</button>
+              <button type="button" data-day="4" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Wed</button>
+              <button type="button" data-day="5" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Thu</button>
+              <button type="button" data-day="6" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Fri</button>
+              <button type="button" data-day="7" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Sat</button>
+              <button type="button" data-day="1" class="day-pill px-2.5 py-1 rounded-md text-[11px] border border-[#E7EAF0] bg-white">Sun</button>
+            </div>
+          </div>
+
+          <div id="rem-monthly-box" class="hidden">
+            <label class="block text-[11px] text-[#667085] mb-1">Day of the month (1–31)</label>
+            <input id="rem-day-of-month" type="number" min="0" max="31" value="1"
+              class="w-28 px-2.5 py-1.5 text-xs bg-white border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+          </div>
+
+          <div id="rem-times-box" class="hidden">
+            <p class="text-xs font-medium text-[#475569]">Repeat times</p>
+            <p id="rec-time-help" class="rec-time-help mt-1"></p>
+            <div id="rec-time-grid" class="rec-time-grid"></div>
+            <p id="rec-time-warning" class="rec-warning hidden" role="status"></p>
+            <details class="rec-raw"><summary>Original format (advanced)</summary>
+              <div id="rec-day-diagnostic" class="rec-time-help" style="overflow-wrap:anywhere"></div>
+              <input id="rem-recurrence-times" type="text" aria-label="Original time format" placeholder="09:00,18:00" />
+            </details>
+          </div>
+        </div>
+
+        <!-- Opciones adicionales -->
+        <div class="space-y-2.5 pt-1">
+          <label class="flex items-center justify-between p-2.5 rounded-lg border border-[#E7EAF0] hover:bg-[#F7F8FA] cursor-pointer">
+            <div>
+              <p class="text-xs font-medium text-[#242C39]">Include holidays</p>
+              <p class="text-[11px] text-[#667085]">Keep active on holidays</p>
+            </div>
+            <input id="rem-include-holidays" type="checkbox" checked class="w-4 h-4 accent-[#4266A9]" />
+          </label>
+
+          <label class="flex items-center justify-between p-2.5 rounded-lg border border-[#E7EAF0] hover:bg-[#F7F8FA] cursor-pointer">
+            <div>
+              <p class="text-xs font-medium text-[#242C39]">Play alarm sound</p>
+              <p class="text-[11px] text-[#667085]">Play an alert when due (while this tab is open)</p>
+            </div>
+            <input id="rem-play-alarm" type="checkbox" class="w-4 h-4 accent-[#4266A9]" />
+          </label>
+        </div>
+
+        <div id="rem-form-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#E7EAF0]">
+          <button type="button" id="rem-cancel-btn"
+            class="px-4 py-2 rounded-lg text-xs font-medium text-[#667085] hover:bg-gray-100 transition cursor-pointer">Cancel</button>
+          <button type="submit" id="rem-submit-btn"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[#4266A9] hover:bg-[#34548E] text-white transition shadow-sm cursor-pointer">Save</button>
+        </div>
+      </form>
+
+      <!-- Formulario Note -->
+      <form id="note-form" class="hidden flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Title</label>
+          <input id="note-title" type="text" placeholder="Note title..."
+            class="w-full px-3 py-2 text-sm font-medium border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Category</label>
+          <input id="note-category" type="text" list="category-suggestions" placeholder="General"
+            class="w-full px-3 py-2 text-xs border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9]" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">Content</label>
+          <textarea id="note-content" rows="12" placeholder="Write your ideas, meeting notes or thoughts..."
+            class="w-full px-3 py-2 text-xs leading-relaxed border border-[#E7EAF0] rounded-lg focus:outline-none focus:border-[#4266A9] resize-y"></textarea>
+        </div>
+
+        <div id="note-form-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"></div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#E7EAF0]">
+          <button type="button" id="note-cancel-btn"
+            class="px-4 py-2 rounded-lg text-xs font-medium text-[#667085] hover:bg-gray-100 transition cursor-pointer">Cancel</button>
+          <button type="submit" id="note-submit-btn"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[#4266A9] hover:bg-[#34548E] text-white transition shadow-sm cursor-pointer">Save note</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+  <!-- Datalist de categorías sugeridas -->
+  <datalist id="category-suggestions">
+    <option value="General"></option>
+    <option value="Trabajo" label="Work"></option>
+    <option value="Personal"></option>
+    <option value="Salud" label="Health"></option>
+    <option value="Finanzas" label="Finance"></option>
+    <option value="Estudio" label="Study"></option>
+  </datalist>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES / TOASTS -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <dialog id="backup-dialog" aria-labelledby="bk-heading">
+    <div class="bk-row" style="margin-bottom:16px"><div><h2 id="bk-heading" style="font-size:21px;font-weight:650;letter-spacing:-.5px">Settings &amp; backups</h2><p class="bk-muted">Keep your personal data protected.</p></div><button id="bk-close" class="bk-btn" aria-label="Close settings">✕</button></div>
+    <div class="bk-section">
+      <div class="bk-row"><div><div class="bk-title">Daily automatic backups</div><p class="bk-muted">Tasks, reminders and notes · Windows local time</p></div><input id="bk-enabled" aria-label="Daily automatic backups" class="bk-check" type="checkbox" checked></div>
+      <div class="bk-row"><label for="bk-time" class="bk-muted">Backup time</label><input id="bk-time" class="bk-time" type="time" value="20:00"><button id="bk-save-settings" class="bk-btn">Save schedule</button></div>
+      <p class="bk-muted">An initial backup runs automatically. If the browser is closed, FlowSpace will reopen it once at the next scheduled time while the local server is running. Internet and Google sign-in are required. Missed backups are caught up when you reopen the app.</p>
+    </div>
+    <div class="bk-section">
+      <div class="bk-row"><div><div class="bk-title">Backup history</div><p id="bk-last" class="bk-muted">Checking local backups…</p></div><button id="bk-now" class="bk-btn bk-primary">Back up now</button></div>
+      <div id="bk-folder" class="bk-muted" style="overflow-wrap:anywhere"></div>
+      <div class="bk-row"><span id="bk-count" class="bk-muted"></span><button id="bk-open-folder" class="bk-btn">Open backup folder</button></div>
+      <p class="bk-muted">Copies are never automatically deleted. Copy this folder to a separate drive or trusted cloud storage for protection against disk failure.</p>
+    </div>
+    <div class="bk-section"><div class="bk-row"><div><div class="bk-title">Launch at Windows sign-in</div><p class="bk-muted">Open FlowSpace automatically after you sign in.</p></div><input id="bk-startup" class="bk-check" aria-label="Launch at Windows sign-in" type="checkbox"></div></div>
+    <div class="bk-section"><div class="bk-title">Restore missing records</div><p class="bk-muted">Choose a FlowSpace backup from this account. Existing records are never overwritten or deleted. Android backups (v1–v3) are inspected only; restore them using Android after validation. A fresh safety backup is created before restoring.</p><input id="bk-file" type="file" accept=".json,application/json" hidden><div><button id="bk-restore" class="bk-btn">Choose backup file…</button></div></div>
+    <div class="bk-section"><div class="bk-row"><div><div class="bk-title">Sync diagnostics</div><p class="bk-muted">Inspect observed changes to reminder dates and completion status.</p></div><button type="button" id="diag-open-settings" class="bk-btn">View activity</button></div></div>
+    <p id="bk-message" role="status" aria-live="polite" style="color:#4266a9"></p>
+  </dialog>
+  <dialog id="sync-diagnostics" aria-labelledby="diag-title">
+    <div class="bk-row"><div><h2 id="diag-title" style="font-size:21px;font-weight:650;letter-spacing:-.5px">Sync diagnostics</h2><p class="bk-muted">Read-only · Server-confirmed reminder changes</p></div><button type="button" id="diag-close" class="bk-btn" aria-label="Close diagnostics">✕</button></div>
+    <div class="bk-section"><p class="bk-muted">Keep this page open before the next notification. Changes are recorded only during this page session. A date change does not prove an occurrence was completed. This tool never writes to Firebase.</p><p id="diag-status" class="bk-muted" role="status"></p></div>
+    <div class="bk-section"><label for="diag-search" class="bk-title">Filter by reminder title or document ID</label><input id="diag-search" class="bk-time" type="search" style="width:100%;margin:8px 0" placeholder="Search reminders…"><div class="bk-row"><span id="diag-count" class="bk-muted"></span><button type="button" id="diag-export" class="bk-btn bk-primary">Export filtered JSON</button></div><div id="diag-rows" style="max-height:320px;overflow:auto;overflow-wrap:anywhere"></div></div>
+    <p class="bk-muted">The exported file includes matching titles, document IDs, dates, recurrence rules and completion values. Share only the relevant reminder. No account email, credentials or descriptions are included.</p>
+  </dialog>
+  <div id="backup-indicator" style="display:none"></div>
+  <!-- LÓGICA DE FIREBASE Y APLICACIÓN -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      onAuthStateChanged,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      doc,
+      onSnapshot,
+      serverTimestamp,
+      runTransaction,
+      getDocsFromServer, Timestamp, GeoPoint, Bytes, DocumentReference
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // =========================================================================
+    // CONFIGURACIÓN FIREBASE OBLIGATORIA (NO MODIFICAR)
+    // =========================================================================
+    // Firebase client settings are supplied by the local launcher, not committed to Git.
+    const firebaseResponse = await fetch('/api/firebase-config', {cache: 'no-store'});
+    if (!firebaseResponse.ok) {
+      alert('Missing local Firebase configuration. Check the desktop setup instructions.');
+      throw new Error('Local Firebase configuration unavailable.');
+    }
+    const firebaseConfig = await firebaseResponse.json();
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    auth.languageCode = "en";
+    const provider = new GoogleAuthProvider();
+    const db = getFirestore(app, "ai-studio-android-recordat-9d43f46d-bae2-4de2-9618-2f092f409bf0");
+
+    // =========================================================================
+    // ESTADO GLOBAL
+    // =========================================================================
+    const state = {
+      user: null,
+      reminders: [],
+      notes: [],
+      unsubReminders: null,
+      unsubNotes: null,
+      nav: "CALENDAR",      // CALENDAR | HOME | TASKS | REMINDERS | NOTES
+      calendarType: "TASK",
+      calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+      calendarExpanded: new Set(),
+      showProjections: true,
+      calendarDrag: null,
+      calendarRenderDeferred: false,
+      calendarMoves: new Map(),
+      layout: "LIST",       // LIST | BOARD | CALENDAR
+      statusFilter: "ALL",  // ALL | PENDING | COMPLETED
+      statusByView: { HOME: "ALL", TASKS: "ALL", REMINDERS: "PENDING" },
+      categoryFilter: null, // string | null
+      search: "",
+      drawer: {
+        open: false,
+        kind: null,         // "REMINDER_ITEM" | "NOTE"
+        editingId: null,
+        original: null,
+        selectedWeekdays: new Set(),
+      },
+      triggeredAlarms: new Set(),
+    };
+
+    const CATEGORY_COLORS = [
+      "#4266A9", "#4573D2", "#2EA043", "#E36209", "#9A67EA", "#0969DA", "#BF3989"
+    ];
+
+    // =========================================================================
+    // UTILIDADES
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function getCategoryColor(cat) {
+      const s = cat || "General";
+      let hash = 0;
+      for (let i = 0; i < s.length; i++) hash = s.charCodeAt(i) + ((hash << 5) - hash);
+      return CATEGORY_COLORS[Math.abs(hash) % CATEGORY_COLORS.length];
+    }
+
+    function toDateTimeLocalValue(ms) {
+      const d = new Date(ms || Date.now());
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatDateTime(ms) {
+      if (!Number.isFinite(ms)) return "No date";
+      const d = new Date(ms);
+      const now = new Date();
+      const isToday = d.toDateString() === now.toDateString();
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + 1);
+      const isTomorrow = d.toDateString() === tomorrow.toDateString();
+
+      const timeStr = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+      if (isToday) return `Today, ${timeStr}`;
+      if (isTomorrow) return `Tomorrow, ${timeStr}`;
+      return d.toLocaleDateString("en-US", { day: "2-digit", month: "short" }) + `, ${timeStr}`;
+    }
+
+    function isToday(ms) {
+      return new Date(ms).toDateString() === new Date().toDateString();
+    }
+
+    function isOverdue(item) {
+      return !item.completed && Number(item.dateTimeMillis) < Date.now();
+    }
+
+    function isOccurrence(item) { return /^occ_[a-f0-9]{64}$/.test(item.id || ""); }
+    function isActiveSeries(item) { return item.recurrenceType && item.recurrenceType !== "ONCE" && !item.completed; }
+    function isRecurringSchedule(item) { return ["DAILY","WEEKLY","MONTHLY"].includes(item.recurrenceType); }
+    function itemRecurrenceLabel(item) { return isOccurrence(item) ? "Occurrence" : isRecurringSchedule(item) ? recurrenceLabel(item.recurrenceType)+" schedule" : recurrenceLabel(item.recurrenceType); }
+    const reminderCompareFields = ["title","description","dateTimeMillis","completed","category","recurrenceType","recurrenceDaysOfWeek","recurrenceDayOfMonth","recurrenceTimes","type","includeOnHolidays","playAlarmSound"];
+    function assertSameReminder(current, original, uid) {
+      if (state.user?.uid !== uid || current.userId !== uid || original.userId !== uid) throw new Error("Account changed. Reopen this item.");
+      if (reminderCompareFields.some(k=>current[k]!==original[k])) throw new Error("This item changed on another device. Reopen it before making changes.");
+    }
+    function recurrenceLabel(type) {
+      switch (type) {
+        case "DAILY": return "Daily";
+        case "WEEKLY": return "Weekly";
+        case "MONTHLY": return "Monthly";
+        default: return "Once";
+      }
+    }
+
+    function showToast(message, variant = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = variant === "error"
+        ? "bg-red-600 text-white"
+        : variant === "alarm"
+        ? "bg-[#242C39] text-white border-l-4 border-[#4266A9]"
+        : "bg-[#242C39] text-white";
+      el.className = `${colors} px-4 py-3 rounded-xl shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 220);
+      }, 3800);
+    }
+
+    function playChimeSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + i * 0.14);
+          gain.gain.setValueAtTime(0.001, now + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.14);
+          osc.stop(now + i * 0.14 + 0.38);
+        });
+      } catch {
+        // Ignorar si el navegador bloquea AudioContext sin interacción previa
+      }
+    }
+
+    // =========================================================================
+    // AUTENTICACIÓN
+    // =========================================================================
+    const authLoading = document.getElementById("auth-loading");
+    const loginView = document.getElementById("login-view");
+    const appShell = document.getElementById("app-shell");
+    const loginError = document.getElementById("login-error");
+
+    document.getElementById("btn-google-login").addEventListener("click", async () => {
+      loginError.classList.add("hidden");
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        loginError.textContent = `Could not sign in: ${err.message}`;
+        loginError.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      authLoading.classList.add("hidden");
+      cleanupListeners();
+
+      if (!user) {
+        resetSyncDiag();
+        state.user = null;
+        state.reminders = [];
+        state.notes = [];
+        state.calendarDrag = null;
+        state.calendarRenderDeferred = false;
+        state.calendarMoves.clear();
+        state.calendarExpanded.clear();
+        state.calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        closeDrawer();
+        appShell.classList.add("hidden");
+        loginView.classList.remove("hidden");
+        return;
+      }
+
+      if(state.user?.uid!==user.uid){
+        state.reminders=[];state.notes=[];state.triggeredAlarms.clear();state.calendarMoves.clear();state.calendarDrag=null;state.calendarRenderDeferred=false;state.calendarExpanded.clear();closeDrawer();
+        if(document.getElementById("backup-dialog").open)document.getElementById("backup-dialog").close();
+        if(document.getElementById("sync-diagnostics").open)document.getElementById("sync-diagnostics").close();
+      }
+      if(syncDiag.uid!==user.uid) resetSyncDiag(user.uid);
+      state.user = user;
+      loginView.classList.add("hidden");
+      appShell.classList.remove("hidden");
+
+      document.getElementById("user-name").textContent = user.displayName || "User";
+      document.getElementById("user-email").textContent = user.email || "";
+      document.getElementById("user-avatar").src =
+        user.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName || "U")}&background=F06A6A&color=fff`;
+
+      subscribeRealtime(user.uid);
+      render();
+      queueMicrotask(() => backupPoll(true));
+    });
+
+    // =========================================================================
+    // SINCRONIZACIÓN EN TIEMPO REAL (onSnapshot)
+    // =========================================================================
+    function cleanupListeners() {
+      if (state.unsubReminders) { state.unsubReminders(); state.unsubReminders = null; }
+      if (state.unsubNotes) { state.unsubNotes(); state.unsubNotes = null; }
+    }
+
+    // Session-only read-only diagnostics. No new Firebase writes or queries.
+    const syncDiag = {uid:null, previous:null, events:[], last:null, started:null, dropped:0};
+    function resetSyncDiag(uid=null) {
+      syncDiag.uid=uid; syncDiag.previous=null; syncDiag.events=[]; syncDiag.last=null;
+      syncDiag.started=uid?new Date().toISOString():null; syncDiag.dropped=0;
+      document.getElementById("diag-search").value="";
+      if(document.getElementById("sync-diagnostics").open) document.getElementById("sync-diagnostics").close();
+    }
+    function diagFields(data) {
+      const scalar=v=>v===undefined?null:(v===null||["string","number","boolean"].includes(typeof v))?v:String(v);
+      const due=scalar(data.dateTimeMillis);
+      return {title:scalar(data.title),type:scalar(data.type),dateTimeMillis:due,
+        dueISO:typeof due==="number"&&Number.isFinite(new Date(due).getTime())?new Date(due).toISOString():null,
+        completed:scalar(data.completed),completedType:typeof data.completed,recurrenceType:scalar(data.recurrenceType),
+        recurrenceDaysOfWeek:scalar(data.recurrenceDaysOfWeek),recurrenceDayOfMonth:scalar(data.recurrenceDayOfMonth),
+        recurrenceTimes:scalar(data.recurrenceTimes),includeOnHolidays:scalar(data.includeOnHolidays),
+        updatedAt:typeof data.updatedAt?.toMillis==="function"?data.updatedAt.toMillis():scalar(data.updatedAt)};
+    }
+    function observeSyncSnapshot(uid,snapshot) {
+      if(state.user?.uid!==uid || syncDiag.uid!==uid || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)return;
+      const observedAt=new Date().toISOString(), next=new Map();
+      snapshot.forEach(d=>next.set(d.id,diagFields(d.data())));
+      const prev=syncDiag.previous;
+      for(const [id,after] of next) {
+        const before=prev?.get(id)||null;
+        if(after.type!=="REMINDER"&&before?.type!=="REMINDER")continue;
+        if(before && JSON.stringify(before)===JSON.stringify(after))continue;
+        syncDiag.events.push({observedAt,id,event:!prev?"baseline":!before?"added":"changed",before,after});
+      }
+      if(prev)for(const [id,before] of prev)if(!next.has(id)&&before.type==="REMINDER")syncDiag.events.push({observedAt,id,event:"removed",before,after:null});
+      syncDiag.previous=next; syncDiag.last=observedAt;
+      if(syncDiag.events.length>4000){syncDiag.dropped+=syncDiag.events.length-4000;syncDiag.events=syncDiag.events.slice(-4000);}
+      if(document.getElementById("sync-diagnostics").open)renderSyncDiag();
+    }
+    function filteredDiagEvents() {
+      const q=document.getElementById("diag-search").value.trim().toLowerCase();
+      return syncDiag.events.filter(e=>!q||[e.id,e.before?.title,e.after?.title].some(v=>String(v??"").toLowerCase().includes(q)));
+    }
+    function diagSummary(record) {
+      if(!record)return "Not present";
+      const d=record.dateTimeMillis;
+      const date=typeof d==="number"&&Number.isFinite(new Date(d).getTime())?new Date(d).toLocaleString("en-US"):String(d);
+      return `${date} · completed: ${JSON.stringify(record.completed)} (${record.completedType})`;
+    }
+    function renderSyncDiag() {
+      const events=filteredDiagEvents();
+      document.getElementById("diag-status").textContent=syncDiag.last?`Last confirmed snapshot: ${new Date(syncDiag.last).toLocaleString("en-US")}${syncDiag.dropped?` · ${syncDiag.dropped} older events discarded`:""}`:"Waiting for a server-confirmed snapshot…";
+      document.getElementById("diag-count").textContent=`${events.length} matching events`;
+      document.getElementById("diag-export").disabled=!events.length;
+      document.getElementById("diag-rows").innerHTML=events.slice(-100).reverse().map(e=>`<div style="border-top:1px solid #e7eaf0;padding:10px 0"><div class="bk-title">${escapeHtml(e.after?.title??e.before?.title??"Untitled")} · ${escapeHtml(e.event)}</div><p class="bk-muted">Observed ${escapeHtml(new Date(e.observedAt).toLocaleString("en-US"))}</p>${e.before?`<p class="bk-muted">Before: ${escapeHtml(diagSummary(e.before))}</p>`:""}<p class="bk-muted">${e.before?"After":"State"}: ${escapeHtml(diagSummary(e.after))}</p></div>`).join("")||'<p class="bk-muted">No matching events yet.</p>';
+    }
+    function openSyncDiag(){renderSyncDiag();document.getElementById("sync-diagnostics").showModal();}
+    document.getElementById("diag-close").addEventListener("click",()=>document.getElementById("sync-diagnostics").close());
+    document.getElementById("diag-open-settings").addEventListener("click",()=>{document.getElementById("backup-dialog").close();openSyncDiag();});
+    document.getElementById("diag-search").addEventListener("input",renderSyncDiag);
+    document.getElementById("diag-export").addEventListener("click",()=>{
+      const events=filteredDiagEvents();if(!events.length)return;
+      const payload={schema:1,startedAt:syncDiag.started,lastConfirmedAt:syncDiag.last,exportedAt:new Date().toISOString(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,droppedEvents:syncDiag.dropped,filter:document.getElementById("diag-search").value,events};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
+      const link=document.createElement("a");link.href=url;link.download=`FlowSpace_sync_${Date.now()}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    function subscribeRealtime(uid) {
+      const remindersRef = collection(db, "users", uid, "reminders");
+      const notesRef = collection(db, "users", uid, "notes");
+
+      state.unsubReminders = onSnapshot(
+        remindersRef,
+        {includeMetadataChanges:true},
+        (snapshot) => {
+          if(state.user?.uid!==uid)return;
+          try { observeSyncSnapshot(uid,snapshot); } catch(error) { console.warn("Sync diagnostics failed",error); }
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            list.push({ ...docSnap.data(), id: docSnap.id });
+          });
+          list.sort((a, b) => (a.dateTimeMillis || 0) - (b.dateTimeMillis || 0));
+          state.reminders = list;
+          if(snapshot.docChanges().length || !snapshot.size) render();
+        },
+        (error) => {
+          console.error("Error onSnapshot reminders:", error);
+          showToast("Could not sync reminders and tasks: " + error.message, "error");
+        }
+      );
+
+      state.unsubNotes = onSnapshot(
+        notesRef,
+        (snapshot) => {
+          if(state.user?.uid!==uid)return;
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            list.push({ ...docSnap.data(), id: docSnap.id });
+          });
+          list.sort((a, b) => (b.createdAtMillis || 0) - (a.createdAtMillis || 0));
+          state.notes = list;
+          render();
+        },
+        (error) => {
+          console.error("Error onSnapshot notes:", error);
+          showToast("Could not sync notes: " + error.message, "error");
+        }
+      );
+    }
+
+    // Verificador periódico de alarmas locales para reminders con playAlarmSound === true
+    setInterval(() => {
+      if (!state.user) return;
+      const now = Date.now();
+      state.reminders.forEach((item) => {
+        if (item.playAlarmSound && !item.completed) {
+          const diff = now - Number(item.dateTimeMillis || 0);
+          const key = `${item.id}_${item.dateTimeMillis}`;
+          if (diff >= 0 && diff < 60000 && !state.triggeredAlarms.has(key)) {
+            state.triggeredAlarms.add(key);
+            playChimeSound();
+            showToast(`⏰ ${item.title}`, "alarm");
+          }
+        }
+      });
+    }, 15000);
+
+    // =========================================================================
+    // OPERACIONES FIRESTORE ESTRICTAS (SIN CAMPOS EXTRA)
+    // =========================================================================
+    async function createReminderOrTask(payload) {
+      const uid = state.user.uid;
+      const cleanTitle = String(payload.title || "").trim();
+      if (cleanTitle.length < 1 || cleanTitle.length > 300) {
+        throw new Error("The title must be between 1 and 300 characters.");
+      }
+
+      const dayOfMonth = Math.min(31, Math.max(0, Math.trunc(Number(payload.recurrenceDayOfMonth) || 0)));
+      const data = {
+        userId: String(uid),
+        title: cleanTitle,
+        description: String(payload.description || ""),
+        dateTimeMillis: Math.trunc(Number(payload.dateTimeMillis)),
+        completed: Boolean(payload.completed),
+        category: String(payload.category || "General").trim() || "General",
+        recurrenceType: payload.recurrenceType,
+        recurrenceDaysOfWeek: String(payload.recurrenceDaysOfWeek || ""),
+        recurrenceDayOfMonth: dayOfMonth,
+        recurrenceTimes: String(payload.recurrenceTimes || ""),
+        type: payload.type,
+        includeOnHolidays: Boolean(payload.includeOnHolidays),
+        playAlarmSound: Boolean(payload.playAlarmSound),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      await addDoc(collection(db, "users", uid, "reminders"), data);
+    }
+
+    async function updateReminderOrTask(id, original, nextValues) {
+      const uid = state.user.uid;
+      const updates = {};
+
+      const editableFields = [
+        "title",
+        "description",
+        "dateTimeMillis",
+        "completed",
+        "category",
+        "recurrenceType",
+        "recurrenceDaysOfWeek",
+        "recurrenceDayOfMonth",
+        "recurrenceTimes",
+        "type",
+        "includeOnHolidays",
+        "playAlarmSound"
+      ];
+
+      for (const field of editableFields) {
+        if (!(field in nextValues)) continue;
+        let val = nextValues[field];
+        if (field === "title") {
+          val = String(val || "").trim();
+          if (val.length < 1 || val.length > 300) {
+            throw new Error("The title must be between 1 and 300 characters.");
+          }
+        } else if (field === "category") {
+          val = String(val || "General").trim() || "General";
+        } else if (field === "dateTimeMillis") {
+          val = Math.trunc(Number(val));
+        } else if (field === "recurrenceDayOfMonth") {
+          val = Math.min(31, Math.max(0, Math.trunc(Number(val) || 0)));
+        } else if (field === "completed" || field === "includeOnHolidays" || field === "playAlarmSound") {
+          val = Boolean(val);
+        } else {
+          val = String(val ?? "");
+        }
+
+        if (original[field] !== val) {
+          updates[field] = val;
+        }
+      }
+
+      if (Object.keys(updates).length === 0) return false;
+
+      if (isOccurrence(original) && updates.recurrenceType && updates.recurrenceType !== "ONCE") throw new Error("An individual occurrence cannot become a recurring schedule. Create a new schedule instead.");
+      const ref=doc(db,"users",uid,"reminders",id);
+      await runTransaction(db,async tx=>{
+        const snap=await tx.get(ref);
+        if(!snap.exists())throw new Error("This item no longer exists.");
+        assertSameReminder(snap.data(),original,uid);
+        tx.update(ref,{...updates,updatedAt:serverTimestamp()});
+      });
+      return true;
+    }
+
+    async function toggleReminderComplete(item) {
+      const uid = state.user.uid;
+      const ref = doc(db, "users", uid, "reminders", item.id);
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error("This item no longer exists.");
+        const current = snap.data();
+        assertSameReminder(current,item,uid);
+        if (current.recurrenceType !== "ONCE" && !current.completed) throw new Error("Complete the individual occurrence, not the recurring schedule. It will appear after the updated Android app fires the reminder.");
+        tx.update(ref, {completed: !Boolean(current.completed), updatedAt: serverTimestamp()});
+      });
+    }
+
+    async function removeReminderOrTask(id, original) {
+      const uid = state.user.uid;
+      const ref=doc(db,"users",uid,"reminders",id);
+      await runTransaction(db,async tx=>{
+        const snap=await tx.get(ref);
+        if(!snap.exists())throw new Error("This item no longer exists.");
+        assertSameReminder(snap.data(),original,uid);
+        tx.delete(ref);
+      });
+    }
+
+    async function createNote(payload) {
+      const uid = state.user.uid;
+      const data = {
+        userId: String(uid),
+        title: String(payload.title || ""),
+        content: String(payload.content || ""),
+        category: String(payload.category || "General").trim() || "General",
+        createdAtMillis: Math.max(0, Math.trunc(Date.now())),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await addDoc(collection(db, "users", uid, "notes"), data);
+    }
+
+    async function updateNote(id, original, payload) {
+      const uid = state.user.uid;
+      const existingMillis = Number.isInteger(original.createdAtMillis) && original.createdAtMillis >= 0
+        ? original.createdAtMillis
+        : Math.max(0, Math.trunc(Number(original.createdAtMillis) || Date.now()));
+
+      // Al editar notes: solo enviar title, content, category, createdAtMillis y updatedAt
+      const updates = {
+        title: String(payload.title || ""),
+        content: String(payload.content || ""),
+        category: String(payload.category || "General").trim() || "General",
+        createdAtMillis: existingMillis,
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(doc(db, "users", uid, "notes", id), updates);
+    }
+
+    async function removeNote(id) {
+      const uid = state.user.uid;
+      await deleteDoc(doc(db, "users", uid, "notes", id));
+    }
+
+    // =========================================================================
+    // FILTROS Y RENDERIZADO
+    // =========================================================================
+    // Sidebar Reminders is a date-independent pending inbox, not the monthly calendar.
+    function navigateToSection(nav) {
+      state.nav = nav;
+      state.categoryFilter = null;
+      if (nav === "TASKS" || nav === "REMINDERS") {
+        state.calendarType = nav === "TASKS" ? "TASK" : "REMINDER";
+      }
+      if (nav === "REMINDERS") {
+        state.layout = "LIST";
+        state.statusByView.REMINDERS = "PENDING";
+        state.search = "";
+        document.getElementById("search-input").value = "";
+        document.getElementById("search-input-mobile").value = "";
+      }
+      state.statusFilter = state.statusByView[nav] || "ALL";
+    }
+
+    function isCalendarView() {
+      return state.nav === "CALENDAR" || (["TASKS", "REMINDERS"].includes(state.nav) && state.layout === "CALENDAR");
+    }
+
+    function getFilteredReminders(forcedType = null) {
+      const q = state.search.trim().toLowerCase();
+      return state.reminders.filter((item) => {
+        if (forcedType && item.type !== forcedType) return false;
+        if (state.categoryFilter && (item.category || "General") !== state.categoryFilter) return false;
+        if (!isCalendarView() && state.statusFilter === "PENDING" && item.completed) return false;
+        if (!isCalendarView() && state.statusFilter === "COMPLETED" && !item.completed) return false;
+        if (q) {
+          const hay = `${item.title || ""} ${item.description || ""} ${item.category || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function getFilteredNotes() {
+      const q = state.search.trim().toLowerCase();
+      return state.notes.filter((n) => {
+        if (state.categoryFilter && (n.category || "General") !== state.categoryFilter) return false;
+        if (q) {
+          const hay = `${n.title || ""} ${n.content || ""} ${n.category || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function render() {
+      if (!state.user) return;
+      // Keep the native drag source in the DOM while realtime snapshots arrive.
+      if (state.calendarDrag) { state.calendarRenderDeferred = true; return; }
+      renderSidebar();
+      renderHeader();
+      renderMain();
+    }
+
+    function renderSidebar() {
+      const tasksCount = state.reminders.filter((r) => r.type === "TASK" && !r.completed).length;
+      const remindersCount = state.reminders.filter((r) => r.type === "REMINDER" && !r.completed).length;
+      const homeCount = state.reminders.filter((r) => !r.completed && (isToday(r.dateTimeMillis) || isOverdue(r))).length;
+
+      document.getElementById("badge-home").textContent = homeCount;
+      document.getElementById("badge-tasks").textContent = tasksCount;
+      document.getElementById("badge-reminders").textContent = remindersCount;
+      document.getElementById("badge-notes").textContent = state.notes.length;
+
+      document.querySelectorAll(".nav-item").forEach((btn) => {
+        const active = btn.dataset.nav === state.nav;
+        btn.setAttribute("aria-current", active ? "page" : "false");
+        btn.classList.toggle("bg-[#3A3B40]", active);
+        btn.classList.toggle("text-white", active);
+        btn.classList.toggle("font-medium", active);
+      });
+
+      // Categories dinámicas
+      const catSet = new Set(["General"]);
+      state.reminders.forEach((r) => catSet.add(r.category || "General"));
+      state.notes.forEach((n) => catSet.add(n.category || "General"));
+      const cats = Array.from(catSet).sort((a, b) => a.localeCompare(b));
+
+      const catContainer = document.getElementById("sidebar-categories");
+      catContainer.innerHTML = cats.map((cat) => {
+        const active = state.categoryFilter === cat;
+        const color = getCategoryColor(cat);
+        return `
+          <button data-cat="${escapeHtml(cat)}" aria-pressed="${active}"
+            class="cat-btn w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs transition ${active ? "bg-[#3A3B40] text-white font-medium" : "text-white/75 hover:bg-[#2E2F33]"}">
+            <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background-color: ${color}"></span>
+            <span class="truncate">${escapeHtml(cat)}</span>
+          </button>
+        `;
+      }).join("");
+
+      catContainer.querySelectorAll(".cat-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cat = btn.dataset.cat;
+          state.categoryFilter = state.categoryFilter === cat ? null : cat;
+          closeMobileSidebar();
+          render();
+        });
+      });
+
+      document.getElementById("btn-clear-category").classList.toggle("hidden", !state.categoryFilter);
+    }
+
+    function renderHeader() {
+      const titles = {
+        CALENDAR: "Calendar",
+        HOME: "Home — My Day",
+        TASKS: "My Tasks",
+        REMINDERS: "Reminders",
+        NOTES: "Notes"
+      };
+      document.getElementById("view-title").textContent = titles[state.nav] || "FlowSpace";
+
+      const catPill = document.getElementById("active-category-pill");
+      if (state.categoryFilter) {
+        catPill.textContent = state.categoryFilter;
+        catPill.classList.remove("hidden");
+      } else {
+        catPill.classList.add("hidden");
+      }
+
+      const showLayoutSwitcher = state.nav === "TASKS" || state.nav === "REMINDERS";
+      document.getElementById("layout-switcher").classList.toggle("hidden", !showLayoutSwitcher);
+      document.querySelectorAll(".layout-btn").forEach((b) => {
+        const active = b.dataset.layout === state.layout;
+        b.setAttribute("aria-pressed", String(active));
+        b.classList.toggle("bg-white", active);
+        b.classList.toggle("shadow-sm", active);
+        b.classList.toggle("text-[#242C39]", active);
+        b.classList.toggle("text-[#667085]", !active);
+      });
+
+      const calendar = isCalendarView();
+      const showStatusFilter = !calendar && state.nav !== "NOTES";
+      document.getElementById("status-tabs").classList.toggle("hidden", !showStatusFilter);
+      document.getElementById("calendar-type-tabs").classList.toggle("hidden", !calendar);
+      document.querySelectorAll(".calendar-type-btn").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.calendarType === state.calendarType)));
+      document.getElementById("filter-bar").classList.toggle("hidden", !calendar && !showStatusFilter && window.innerWidth >= 640);
+      document.querySelectorAll(".status-filter").forEach((b) => {
+        const active = b.dataset.status === state.statusFilter;
+        b.setAttribute("aria-pressed", String(active));
+        b.classList.toggle("bg-[#242C39]", active);
+        b.classList.toggle("text-white", active);
+        b.classList.toggle("text-[#667085]", !active);
+        b.classList.toggle("hover:bg-gray-100", !active);
+      });
+
+      const addLabels = {
+        CALENDAR: "Create new",
+        HOME: "New",
+        TASKS: "New task",
+        REMINDERS: "New reminder",
+        NOTES: "New note"
+      };
+      const quickAdd = document.getElementById("btn-quick-add-top");
+      document.getElementById("quick-add-label").textContent = calendar ? "Create new" : addLabels[state.nav] || "Add";
+      document.getElementById("quick-add-chevron").classList.toggle("hidden", !calendar);
+      if (calendar) { quickAdd.setAttribute("aria-haspopup", "true"); quickAdd.setAttribute("aria-expanded", "false"); }
+      else { quickAdd.removeAttribute("aria-haspopup"); quickAdd.removeAttribute("aria-expanded"); }
+    }
+
+    function renderMain() {
+      closeCalendarCreate();
+      const main = document.getElementById("main-content");
+      const countLabel = document.getElementById("items-count-label");
+
+      const isCalendar = isCalendarView();
+      main.classList.toggle("calendar-mode", isCalendar);
+      if (isCalendar) {
+        const kind = state.calendarType;
+        renderCalendarView(main, getFilteredReminders(kind), kind);
+        return;
+      }
+      if (state.nav === "HOME") {
+        const allItems = getFilteredReminders(null);
+        const notes = getFilteredNotes();
+        countLabel.textContent = `${allItems.length} item${allItems.length===1?"":"s"} · ${notes.length} note${notes.length===1?"":"s"}`;
+        renderHomeView(main, allItems, notes);
+      } else if (state.nav === "TASKS") {
+        const items = getFilteredReminders("TASK");
+        countLabel.textContent = `${items.length} task${items.length === 1 ? "" : "s"}`;
+        if (state.layout === "BOARD") renderBoardView(main, items, "TASK");
+        else renderListView(main, items, "TASK");
+      } else if (state.nav === "REMINDERS") {
+        const items = getFilteredReminders("REMINDER");
+        const label = state.statusFilter === "PENDING" ? "pending " : state.statusFilter === "COMPLETED" ? "completed " : "";
+        countLabel.textContent = `${items.length} ${label}reminder${items.length === 1 ? "" : "s"}`;
+        if (state.layout === "BOARD") renderBoardView(main, items, "REMINDER");
+        else renderListView(main, items, "REMINDER");
+      } else if (state.nav === "NOTES") {
+        const notes = getFilteredNotes();
+        countLabel.textContent = `${notes.length} note${notes.length === 1 ? "" : "s"}`;
+        renderNotesView(main, notes);
+      }
+    }
+
+    // Projection is read-only. No synthetic document IDs or writes are generated.
+    // Firebase weekly recurrence IDs follow the Android Calendar convention:
+    // Sunday = 1, Monday = 2, ..., Saturday = 7. Keep these IDs unmodified on disk.
+    const REC_DAYS = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const REC_DISPLAY_ORDER = ["2", "3", "4", "5", "6", "7", "1"];
+    function recurrenceWeekday(date) { return String(date.getDay() + 1); }
+    function parseRecurrenceDays(raw) { return new Set(String(raw ?? "").split(",").map(x=>x.trim()).filter(Boolean)); }
+    function recurrenceDaysForSave(selected, original) {
+      const prior = parseRecurrenceDays(original);
+      // Do not normalize an unchanged rule just by opening and saving a record.
+      if (typeof original === "string" && prior.size === selected.size && [...prior].every(k=>selected.has(k))) return original;
+      return [...selected].sort().join(",");
+    }
+    function parseRecurrenceTimes(raw) {
+      const groups = new Map(), unknown = [];
+      for (const original of String(raw ?? "").split(",")) {
+        const token = original.trim(); if (!token) continue;
+        const m = /^(?:([1-7])-)?([01]?\d|2[0-3]):([0-5]\d)$/.exec(token);
+        if (!m) { unknown.push(token); continue; }
+        const key = m[1] || "all", time = `${m[2].padStart(2,"0")}:${m[3]}`;
+        if (!groups.has(key)) groups.set(key,new Set()); groups.get(key).add(time);
+      }
+      return {groups,unknown};
+    }
+    function serializeRecurrenceTimes(parsed) {
+      return [...["all","1","2","3","4","5","6","7"].flatMap(day=>[...(parsed.groups.get(day)||[])].sort().map(t=>day==="all"?t:`${day}-${t}`)),...parsed.unknown].join(",");
+    }
+    // Same Gregorian computus and Monday-shift rules used by Android ColombiaHolidays.kt.
+    const holidayCache=new Map();
+    function isColombianHoliday(date){
+      const y=date.getFullYear();
+      if(!holidayCache.has(y)){
+        const keys=new Set(), add=d=>keys.add(calendarDateKey(d));
+        for(const [m,d] of [[0,1],[4,1],[6,20],[7,7],[11,8],[11,25]])add(new Date(y,m,d));
+        for(const [m,d] of [[0,6],[2,19],[5,29],[7,15],[9,12],[10,1],[10,11]]){const x=new Date(y,m,d);x.setDate(x.getDate()+(8-x.getDay())%7);add(x);}
+        const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),v=h+l-7*m+114;
+        const easter=new Date(y,Math.floor(v/31)-1,v%31+1);
+        for(const offset of [-3,-2,43,64,71])add(new Date(y,easter.getMonth(),easter.getDate()+offset));
+        holidayCache.set(y,keys);
+      }
+      return holidayCache.get(y).has(calendarDateKey(date));
+    }
+    function projectedOccurrences(item, days, now = new Date()) {
+      if (item.completed || !["DAILY","WEEKLY","MONTHLY"].includes(item.recurrenceType)) return [];
+      const base = new Date(item.dateTimeMillis);
+      if (!Number.isFinite(base.getTime()) || typeof item.dateTimeMillis!=="number") return [];
+      const parsed = parseRecurrenceTimes(item.recurrenceTimes);
+      if (parsed.unknown.length || (item.recurrenceType!=="WEEKLY" && [...parsed.groups.keys()].some(k=>k!=="all"))) return [];
+      const selected = parseRecurrenceDays(item.recurrenceDaysOfWeek);
+      if(item.recurrenceType==="WEEKLY" && !selected.size) selected.add(recurrenceWeekday(base));
+      if (item.recurrenceType === "WEEKLY" && [...selected].some(k=>! /^[1-7]$/.test(k))) return [];
+      const monthly = Number(item.recurrenceDayOfMonth)>=1 && Number(item.recurrenceDayOfMonth)<=31 ? Number(item.recurrenceDayOfMonth):base.getDate();
+      const today = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+      const defaultTime = `${String(base.getHours()).padStart(2,"0")}:${String(base.getMinutes()).padStart(2,"0")}`;
+      const entries = [];
+      for (const day of days) {
+        if (day.getTime()<today) continue;
+        const weekday=recurrenceWeekday(day);
+        if (item.recurrenceType==="WEEKLY" && !selected.has(weekday)) continue;
+        if (item.recurrenceType==="MONTHLY" && day.getDate()!==Math.min(monthly,new Date(day.getFullYear(),day.getMonth()+1,0).getDate())) continue;
+        if(item.includeOnHolidays===false && isColombianHoliday(day)) continue;
+        const specific=[...parsed.groups.keys()].some(k=>k!=="all");
+        const times = item.recurrenceType==="WEEKLY" && specific ? parsed.groups.get(weekday) : parsed.groups.get("all");
+        const list = times ? [...times] : [defaultTime];
+        if(item.recurrenceType==="MONTHLY") list.splice(1);
+        for (const time of list) {
+          const [h,m]=time.split(":").map(Number);
+          const date=new Date(day.getFullYear(),day.getMonth(),day.getDate(),h,m);
+          if (date.getHours()!==h || date.getMinutes()!==m || date.getTime()<=base.getTime() || date.getTime()<now.getTime()) continue;
+          entries.push({...item, dateTimeMillis:date.getTime(), projected:true, completed:false});
+        }
+      }
+      return entries;
+    }
+
+    let calendarCreateAnchor = null;
+    function closeCalendarCreate(restoreFocus=false) {
+      const menu=document.getElementById("calendar-create-menu"); if(menu)menu.remove();
+      if(calendarCreateAnchor?.id === "btn-quick-add-top") calendarCreateAnchor.setAttribute("aria-expanded", "false");
+      if(restoreFocus && calendarCreateAnchor?.isConnected) calendarCreateAnchor.focus();
+      calendarCreateAnchor=null;
+    }
+    function openCalendarCreate(cell, event) {
+      closeCalendarCreate();
+      if (state.calendarDrag || state.drawer.open) return;
+      const [y,m,d]=cell ? cell.dataset.calendarDate.split("-").map(Number) : [];
+      const date=cell ? new Date(y,m-1,d,9,0) : null;
+      const menu=document.createElement("div"); menu.id="calendar-create-menu"; menu.className="cal-create-menu";
+      menu.setAttribute("role","group"); menu.setAttribute("aria-label","Create item");
+      menu.innerHTML=`<div class="cal-create-label">${escapeHtml(date ? date.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long"}) : "Create new")}</div><button type="button" data-new-kind="TASK"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>New task</button><button type="button" data-new-kind="REMINDER"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>New reminder</button>`;
+      document.body.appendChild(menu);
+      calendarCreateAnchor=cell ? cell.querySelector(".cal-add") : document.getElementById("btn-quick-add-top");
+      if (!cell) calendarCreateAnchor.setAttribute("aria-expanded", "true");
+      const r=calendarCreateAnchor.getBoundingClientRect(), x=cell && event.detail ? event.clientX : (cell ? r.left : r.right-menu.offsetWidth), yy=cell && event.detail ? event.clientY : r.bottom+4;
+      menu.style.left=`${Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8))}px`;
+      menu.style.top=`${Math.max(8,Math.min(yy,window.innerHeight-menu.offsetHeight-8))}px`;
+      menu.querySelectorAll("[data-new-kind]").forEach(b=>b.addEventListener("click",()=>{closeCalendarCreate();openReminderDrawer(null,b.dataset.newKind,date ? date.getTime() : null);}));
+      menu.querySelector("button").focus({preventScroll:true});
+    }
+    document.addEventListener("pointerdown",e=>{if(!e.target.closest("#calendar-create-menu,#btn-quick-add-top"))closeCalendarCreate();});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&calendarCreateAnchor){closeCalendarCreate(true);e.stopImmediatePropagation();}},true);
+    window.addEventListener("resize",()=>closeCalendarCreate());
+    document.addEventListener("scroll",()=>closeCalendarCreate(),true);
+    function calendarDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+    }
+
+    function calendarDays(month) {
+      const year = month.getFullYear(), m = month.getMonth();
+      const first = new Date(year,m,1);
+      const start = new Date(year,m,1-first.getDay());
+      const weeks = Math.ceil((first.getDay()+new Date(year,m+1,0).getDate())/7);
+      return Array.from({length:weeks*7},(_,i)=>new Date(start.getFullYear(),start.getMonth(),start.getDate()+i));
+    }
+
+    // Work with local calendar dates, not UTC date strings or fixed 24-hour offsets.
+    function calendarMovedMillis(originalMillis, targetKey) {
+      if (typeof originalMillis !== "number" || !Number.isFinite(originalMillis) || !/^\d{4}-\d{2}-\d{2}$/.test(targetKey)) throw new Error("Invalid date.");
+      const original = new Date(originalMillis);
+      if (!Number.isFinite(original.getTime())) throw new Error("Invalid original date.");
+      const [y,m,d] = targetKey.split("-").map(Number);
+      const next = new Date(originalMillis);
+      next.setFullYear(y,m-1,d);
+      if (calendarDateKey(next) !== targetKey || next.getHours() !== original.getHours() || next.getMinutes() !== original.getMinutes() || next.getSeconds() !== original.getSeconds() || next.getMilliseconds() !== original.getMilliseconds()) throw new Error("That local date or time does not exist.");
+      return next.getTime();
+    }
+
+    const CALENDAR_DRAG_TYPE = "application/x-flowspace-reminder";
+    const CALENDAR_RECURRENCE_FIELDS = ["recurrenceType", "recurrenceDaysOfWeek", "recurrenceDayOfMonth", "recurrenceTimes", "includeOnHolidays"];
+
+    async function moveCalendarItem(drag, targetKey) {
+      if (!state.user || state.user.uid !== drag.uid || state.calendarMoves.has(drag.id)) return;
+      if (targetKey === calendarDateKey(new Date(drag.original.dateTimeMillis))) return;
+      let nextMillis;
+      try { nextMillis = calendarMovedMillis(drag.original.dateTimeMillis, targetKey); }
+      catch (err) { showToast(err.message, "error"); return; }
+      const dateLabel = new Date(nextMillis).toLocaleDateString("en-US",{day:"numeric",month:"long",year:"numeric"});
+      if (drag.original.recurrenceType && drag.original.recurrenceType !== "ONCE") {
+        if (!window.confirm(`This item repeats. Move its saved date to ${dateLabel}?\n\nThe recurrence rule and times will stay unchanged. The mobile app may recalculate the date using that rule.`)) return;
+      }
+      const ref = doc(db, "users", drag.uid, "reminders", drag.id);
+      state.calendarMoves.set(drag.id, drag);
+      render();
+      try {
+        // A transaction prevents overwriting a date or recurrence rule changed on the phone.
+        await runTransaction(db, async tx => {
+          const snapshot = await tx.get(ref);
+          if (!snapshot.exists()) throw new Error("This item no longer exists.");
+          const current = snapshot.data();
+          assertSameReminder(current,drag.original,drag.uid);
+          tx.update(ref, {dateTimeMillis: nextMillis, updatedAt: serverTimestamp()});
+        });
+        if (state.user?.uid === drag.uid) showToast(`Moved to ${dateLabel}.`);
+      } catch (err) {
+        if (state.user?.uid === drag.uid) showToast("Could not move: " + err.message, "error");
+      } finally {
+        if (state.calendarMoves.get(drag.id) === drag) state.calendarMoves.delete(drag.id);
+        if (state.user?.uid === drag.uid) render();
+      }
+    }
+
+    function attachCalendarDrag(container) {
+      const clearHighlights = () => container.querySelectorAll(".drop-target").forEach(el => el.classList.remove("drop-target"));
+      const endDrag = () => {
+        clearHighlights();
+        container.querySelectorAll(".drag-source").forEach(el => el.classList.remove("drag-source"));
+        const drag = state.calendarDrag;
+        state.calendarDrag = null;
+        if (state.calendarRenderDeferred) { state.calendarRenderDeferred = false; render(); }
+        return drag;
+      };
+      container.querySelectorAll('[data-calendar-open][draggable="true"]').forEach(button => {
+        button.addEventListener("dragstart", event => {
+          const item = state.reminders.find(i=>i.id===button.dataset.calendarOpen);
+          if (!item || !state.user || !event.dataTransfer || state.calendarMoves.has(item.id)) { event.preventDefault(); return; }
+          closeCalendarCreate();
+          state.calendarDrag = {id:item.id, uid:state.user.uid, original:{...item}};
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData(CALENDAR_DRAG_TYPE, item.id);
+          event.dataTransfer.setDragImage(button.closest(".cal-event"), 12, 12);
+          button.closest(".cal-event").classList.add("drag-source");
+        });
+        button.addEventListener("dragend", endDrag);
+      });
+      container.querySelectorAll("[data-calendar-date]").forEach(cell => {
+        const canDrop = event => Boolean(state.calendarDrag && event.dataTransfer && Array.from(event.dataTransfer.types).includes(CALENDAR_DRAG_TYPE));
+        const highlight = event => {
+          if (!canDrop(event)) return;
+          event.preventDefault();
+          const sameDay = cell.dataset.calendarDate === calendarDateKey(new Date(state.calendarDrag.original.dateTimeMillis));
+          event.dataTransfer.dropEffect = sameDay ? "none" : "move";
+          if (!cell.classList.contains("drop-target")) clearHighlights();
+          cell.classList.toggle("drop-target", !sameDay);
+        };
+        cell.addEventListener("dragenter", highlight);
+        cell.addEventListener("dragover", highlight);
+        cell.addEventListener("dragleave", event => {
+          if (!event.relatedTarget || !cell.contains(event.relatedTarget)) cell.classList.remove("drop-target");
+        });
+        cell.addEventListener("drop", event => {
+          if (!canDrop(event)) return;
+          event.preventDefault();
+          const targetKey = cell.dataset.calendarDate;
+          const id = event.dataTransfer.getData(CALENDAR_DRAG_TYPE);
+          const drag = endDrag();
+          if (drag && id === drag.id) void moveCalendarItem(drag, targetKey);
+        });
+      });
+    }
+
+    function renderCalendarView(container, items, defaultType) {
+      const month = state.calendarMonth;
+      const days = calendarDays(month);
+      const todayKey = calendarDateKey(new Date());
+      const byDay = new Map();
+      let total = 0, pending = 0, projectedCount = 0;
+      for (const item of items) {
+        if (typeof item.dateTimeMillis !== "number" || !Number.isFinite(item.dateTimeMillis)) continue;
+        const date = new Date(item.dateTimeMillis);
+        if (!Number.isFinite(date.getTime())) continue;
+        const key = calendarDateKey(date);
+        if (!byDay.has(key)) byDay.set(key,[]);
+        byDay.get(key).push(item);
+        if (date.getMonth() === month.getMonth() && date.getFullYear() === month.getFullYear()) {
+          total++; if (!item.completed) pending++;
+        }
+      }
+      if (state.showProjections) {
+        for (const item of items) for (const occurrence of projectedOccurrences(item,days)) {
+          const date=new Date(occurrence.dateTimeMillis), key=calendarDateKey(date);
+          if(!byDay.has(key))byDay.set(key,[]);
+          byDay.get(key).push(occurrence);
+          if(date.getMonth()===month.getMonth() && date.getFullYear()===month.getFullYear())projectedCount++;
+        }
+      }
+      for (const group of byDay.values()) group.sort((a,b)=>Number(Boolean(a.completed))-Number(Boolean(b.completed)) || a.dateTimeMillis-b.dateTimeMillis);
+      document.getElementById("items-count-label").textContent = "";
+      const arrow = (right) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${right?'M9 18l6-6-6-6':'M15 18l-6-6 6-6'}"/></svg>`;
+      const oldScroll = container.querySelector(".calendar-scroll")?.scrollLeft || 0;
+      const eventHTML = (item) => {
+        const title = item.title || "Untitled";
+        const time = new Date(item.dateTimeMillis).toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+        const recurring = item.recurrenceType && item.recurrenceType !== "ONCE";
+        const moving = state.calendarMoves.has(item.id);
+        if(item.projected) return `<div class="cal-event projected" style="--event-color:${getCategoryColor(item.category)}"><span class="cal-projected-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4M21 13v3a2 2 0 0 1-2 2H3"/></svg></span><button type="button" class="cal-event-open" data-calendar-projected="${escapeHtml(item.id)}" data-projected-millis="${item.dateTimeMillis}" ${moving?'disabled':''} title="${escapeHtml(title)} · ${escapeHtml(time)} · Estimated repeat; edit original rule" aria-label="Estimated repeat of ${escapeHtml(title)}, ${escapeHtml(time)}"><span class="cal-event-title">${escapeHtml(title)}</span><span class="cal-event-time">${escapeHtml(time)}</span></button></div>`;
+        return `<div class="cal-event ${moving?'move-pending':''} ${item.completed?'done':''} ${isOverdue(item)?'overdue':''}" style="--event-color:${getCategoryColor(item.category)}">
+          <button type="button" class="cal-check" ${moving||isActiveSeries(item)?'disabled':''} data-calendar-toggle="${escapeHtml(item.id)}" aria-label="${item.completed?'Reopen':'Complete'}: ${escapeHtml(title)}" aria-pressed="${Boolean(item.completed)}" title="${item.completed?'Reopen':'Complete'}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3 3 7-7"/></svg></button>
+          <button type="button" class="cal-event-open" draggable="${!moving}" ${moving?'disabled':''} data-calendar-open="${escapeHtml(item.id)}" title="${escapeHtml(title)} · ${escapeHtml(time)} · ${escapeHtml(item.category||'General')} · Drag to reschedule" aria-label="Edit ${escapeHtml(title)} at ${escapeHtml(time)}"><span class="cal-event-title">${escapeHtml(title)}</span>${recurring?'<svg class="cal-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4M21 13v3a2 2 0 0 1-2 2H3"/></svg>':''}<span class="cal-event-time">${escapeHtml(time)}</span></button>
+        </div>`;
+      };
+      container.innerHTML = `<section class="calendar-shell" aria-label="Monthly calendar">
+        <div class="calendar-toolbar"><div><h3 class="calendar-month">${escapeHtml(month.toLocaleDateString("en-US",{month:"long",year:"numeric"}))}</h3><p class="calendar-caption">${total} saved · ${pending} pending${state.showProjections?` · ${projectedCount} estimated repeats`:''}</p>${state.showProjections?'<p class="cal-projection-note" title="Does not create records. Excludes completed series and unknown rules. Uses Android-compatible Colombian holiday rules for estimated dates.">Dashed border: estimated repeat · Not an independent record</p>':''}</div><div class="cal-controls"><button type="button" class="cal-control cal-projection-toggle" data-calendar-projections aria-pressed="${state.showProjections}" title="Show or hide future repeats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4M21 13v3a2 2 0 0 1-2 2H3"/></svg>Repeats</button><span class="cal-drag-hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Drag to reschedule</span><button class="cal-control" data-calendar-step="-1" aria-label="Previous month" title="Previous month">${arrow(false)}</button><button class="cal-control" data-calendar-today>Today</button><button class="cal-control" data-calendar-step="1" aria-label="Next month" title="Next month">${arrow(true)}</button></div></div>
+        <div class="calendar-scroll custom-scrollbar"><div class="calendar-weekdays">${["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map(d=>`<div>${d}</div>`).join('')}</div>
+        <div class="calendar-grid">${days.map(date=>{
+          const key=calendarDateKey(date), group=byDay.get(key)||[], expanded=state.calendarExpanded.has(key);
+          const visible=expanded?group:group.slice(0,3);
+          const dayLabel=date.toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"long"});
+          return `<div data-calendar-date="${key}" class="cal-day ${date.getMonth()!==month.getMonth()?'outside':''} ${key===todayKey?'today':''} ${[0,6].includes(date.getDay())?'weekend':''}"><div class="cal-day-head"><span class="cal-number" ${key===todayKey?'aria-current="date"':''} title="${escapeHtml(dayLabel)}">${date.getDate()}</span><button type="button" class="cal-add" data-calendar-add="${key}" aria-label="Add on ${escapeHtml(dayLabel)}" title="Add on ${escapeHtml(dayLabel)}">+</button></div>${visible.map(eventHTML).join('')}${group.length>3?`<button class="cal-more" data-calendar-expand="${key}" aria-expanded="${expanded}">${expanded?'Show less':`+ ${group.length-3} more`}</button>`:''}</div>`;
+        }).join('')}</div></div></section>`;
+      container.querySelector(".calendar-scroll").scrollLeft=oldScroll;
+      attachCalendarDrag(container);
+      const rerender = () => renderMain();
+      container.querySelectorAll("[data-calendar-step]").forEach(b=>b.addEventListener("click",()=>{
+        state.calendarMonth=new Date(month.getFullYear(),month.getMonth()+Number(b.dataset.calendarStep),1);
+        state.calendarExpanded.clear(); rerender();
+      }));
+      container.querySelector("[data-calendar-today]").addEventListener("click",()=>{
+        const now=new Date(); state.calendarMonth=new Date(now.getFullYear(),now.getMonth(),1); state.calendarExpanded.clear(); rerender();
+      });
+      container.querySelectorAll("[data-calendar-expand]").forEach(b=>b.addEventListener("click",()=>{
+        const key=b.dataset.calendarExpand; if(state.calendarExpanded.has(key))state.calendarExpanded.delete(key);else state.calendarExpanded.add(key); rerender();
+      }));
+      container.querySelector("[data-calendar-projections]").addEventListener("click",()=>{state.showProjections=!state.showProjections;state.calendarExpanded.clear();rerender();});
+      container.querySelectorAll("[data-calendar-date]").forEach(cell=>cell.addEventListener("click",event=>{
+        if(event.target.closest(".cal-event,.cal-more") || (event.target.closest("button")&&!event.target.closest(".cal-add")))return;
+        openCalendarCreate(cell,event);
+      }));
+      container.querySelectorAll("[data-calendar-projected]").forEach(b=>b.addEventListener("click",()=>{
+        const item=state.reminders.find(i=>i.id===b.dataset.calendarProjected); if(item)openReminderDrawer(item,item.type,null,Number(b.dataset.projectedMillis));
+      }));
+      container.querySelectorAll("[data-calendar-open]").forEach(b=>b.addEventListener("click",()=>{
+        const item=state.reminders.find(i=>i.id===b.dataset.calendarOpen); if(item)openReminderDrawer(item,item.type);
+      }));
+      container.querySelectorAll("[data-calendar-toggle]").forEach(b=>b.addEventListener("click",async()=>{
+        const item=state.reminders.find(i=>i.id===b.dataset.calendarToggle); if(!item)return;
+        b.disabled=true; try {await toggleReminderComplete(item);} catch(err){showToast("Error: "+err.message,"error");} finally {b.disabled=false;}
+      }));
+    }
+
+    function renderHomeView(container, items, notes) {
+      const pendingTodayOrOverdue = items.filter((i) => !i.completed && (isToday(i.dateTimeMillis) || isOverdue(i)));
+      const upcoming = items.filter((i) => !i.completed && !isToday(i.dateTimeMillis) && !isOverdue(i)).slice(0, 6);
+      const completedCount = items.filter((i) => i.completed).length;
+
+      container.innerHTML = `
+        <div class="max-w-6xl mx-auto space-y-6">
+          <!-- Tarjetas resumen estilo Asana -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl border border-[#E7EAF0] p-4 shadow-xs">
+              <p class="text-xs font-medium text-[#667085]">Today and overdue</p>
+              <p class="text-2xl font-bold text-[#242C39] mt-1">${pendingTodayOrOverdue.length}</p>
+              <p class="text-[11px] text-[#4266A9] mt-1">Need attention</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#E7EAF0] p-4 shadow-xs">
+              <p class="text-xs font-medium text-[#667085]">Completed</p>
+              <p class="text-2xl font-bold text-emerald-600 mt-1">${completedCount}</p>
+              <p class="text-[11px] text-[#667085] mt-1">Of ${items.length} total</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#E7EAF0] p-4 shadow-xs">
+              <p class="text-xs font-medium text-[#667085]">Saved notes</p>
+              <p class="text-2xl font-bold text-[#242C39] mt-1">${notes.length}</p>
+              <p class="text-[11px] text-[#667085] mt-1">Synced to the cloud</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Columna izquierda: Prioridades de hoy -->
+            <div class="lg:col-span-2 space-y-5">
+              <div class="bg-white rounded-2xl border border-[#E7EAF0] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E7EAF0] flex items-center justify-between">
+                  <h3 class="text-sm font-semibold text-[#242C39]">Today and overdue priorities</h3>
+                  <button id="home-quick-task" class="text-xs font-medium text-[#4266A9] hover:underline cursor-pointer">+ New task</button>
+                </div>
+                <div id="home-priority-list"></div>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-[#E7EAF0] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-[#E7EAF0] flex items-center justify-between">
+                  <h3 class="text-sm font-semibold text-[#242C39]">Upcoming</h3>
+                  <button id="home-quick-reminder" class="text-xs font-medium text-[#4266A9] hover:underline cursor-pointer">+ New reminder</button>
+                </div>
+                <div id="home-upcoming-list"></div>
+              </div>
+            </div>
+
+            <!-- Columna derecha: Recent notes -->
+            <div class="bg-white rounded-2xl border border-[#E7EAF0] overflow-hidden flex flex-col">
+              <div class="px-5 py-3.5 border-b border-[#E7EAF0] flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-[#242C39]">Recent notes</h3>
+                <button id="home-quick-note" class="text-xs font-medium text-[#4266A9] hover:underline cursor-pointer">+ Note</button>
+              </div>
+              <div class="p-3 space-y-2.5 flex-1">
+                ${notes.length === 0 ? `
+                  <div class="py-10 text-center text-xs text-[#667085]">No notes yet.</div>
+                ` : notes.slice(0, 5).map((n) => `
+                  <div data-note-id="${escapeHtml(n.id)}"
+                    class="home-note-card p-3 rounded-xl border border-[#E7EAF0] hover:border-[#4266A9]/50 hover:bg-[#F7F8FA] transition cursor-pointer">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="text-xs font-semibold text-[#242C39] truncate">${escapeHtml(n.title || "Untitled")}</span>
+                      <span class="text-[10px] px-2 py-0.5 rounded-full text-white shrink-0" style="background-color:${getCategoryColor(n.category)}">${escapeHtml(n.category || "General")}</span>
+                    </div>
+                    <p class="text-[11px] text-[#667085] line-clamp-2">${escapeHtml(n.content || "No content")}</p>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      mountRows(document.getElementById("home-priority-list"), pendingTodayOrOverdue, "All caught up for today.");
+      mountRows(document.getElementById("home-upcoming-list"), upcoming, "No upcoming items scheduled.");
+
+      document.getElementById("home-quick-task").addEventListener("click", () => openReminderDrawer(null, "TASK"));
+      document.getElementById("home-quick-reminder").addEventListener("click", () => openReminderDrawer(null, "REMINDER"));
+      document.getElementById("home-quick-note").addEventListener("click", () => openNoteDrawer(null));
+
+      container.querySelectorAll(".home-note-card").forEach((el) => {
+        el.addEventListener("click", () => {
+          const note = state.notes.find((n) => n.id === el.dataset.noteId);
+          if (note) openNoteDrawer(note);
+        });
+      });
+    }
+
+    function renderListView(container, items, defaultType) {
+      container.innerHTML = `
+        <div class="max-w-5xl mx-auto bg-white rounded-2xl border border-[#E7EAF0] overflow-hidden shadow-xs">
+          <!-- Inline Quick Add estilo Asana -->
+          <form id="inline-add-form" class="px-4 py-2.5 border-b border-[#E7EAF0] bg-[#FAFBFC] flex items-center gap-3">
+            <span class="w-5 h-5 rounded-full border-2 border-dashed border-[#D6D5D4] shrink-0"></span>
+            <input id="inline-add-input" type="text" maxlength="300"
+              placeholder="Enter a title and press Enter to create ${defaultType === "TASK" ? "a task" : "a reminder"}..."
+              class="flex-1 text-sm bg-transparent focus:outline-none placeholder:text-[#9A9B9C]" />
+            <button type="submit" class="px-3 py-1 rounded-md text-xs font-medium text-[#4266A9] hover:bg-rose-50 transition cursor-pointer">Add</button>
+          </form>
+
+          ${defaultType === "REMINDER" ? `<div class="flex justify-end px-4 py-2 border-b border-[#E7EAF0]"><button type="button" id="diag-open-list" class="bk-btn">Sync diagnostics</button></div>` : ""}
+          <!-- Cabecera tabla -->
+          <div class="hidden md:grid grid-cols-12 gap-3 px-4 py-2 bg-[#F7F8FA] border-b border-[#E7EAF0] text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
+            <div class="col-span-5">Name</div>
+            <div class="col-span-3">Due date</div>
+            <div class="col-span-2">Category</div>
+            <div class="col-span-2 text-right">Recurrence</div>
+          </div>
+
+          <div id="list-rows-container"></div>
+        </div>
+      `;
+
+      document.getElementById("diag-open-list")?.addEventListener("click",openSyncDiag);
+      mountRows(
+        document.getElementById("list-rows-container"),
+        items,
+        defaultType === "REMINDER" && state.statusFilter === "PENDING" && !state.search.trim() && !state.categoryFilter
+          ? "No pending reminders."
+          : `No ${defaultType === "TASK" ? "tasks" : "reminders"} match this filter.`
+      );
+
+      document.getElementById("inline-add-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = document.getElementById("inline-add-input");
+        const title = input.value.trim();
+        if (!title) return;
+        input.disabled = true;
+        try {
+          await createReminderOrTask({
+            title,
+            description: "",
+            dateTimeMillis: Date.now() + 3600 * 1000,
+            completed: false,
+            category: state.categoryFilter || "General",
+            recurrenceType: "ONCE",
+            recurrenceDaysOfWeek: "",
+            recurrenceDayOfMonth: 0,
+            recurrenceTimes: "",
+            type: defaultType,
+            includeOnHolidays: true,
+            playAlarmSound: defaultType === "REMINDER",
+          });
+          input.value = "";
+          showToast(`${defaultType === "TASK" ? "Task" : "Reminder"} created`);
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          input.disabled = false;
+          input.focus();
+        }
+      });
+    }
+
+    function mountRows(target, items, emptyText) {
+      if (items.length === 0) {
+        target.innerHTML = `<div class="py-12 text-center text-xs text-[#667085]">${escapeHtml(emptyText)}</div>`;
+        return;
+      }
+
+      target.innerHTML = items.map((item) => {
+        const overdue = isOverdue(item);
+        const catColor = getCategoryColor(item.category);
+        return `
+          <div data-id="${escapeHtml(item.id)}"
+            class="item-row group grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-center px-4 py-3 border-b border-[#E7EAF0] last:border-b-0 hover:bg-[#F7F8FA] transition cursor-pointer">
+            <div class="md:col-span-5 flex items-center gap-3 min-w-0">
+              <button type="button" data-toggle-id="${escapeHtml(item.id)}" ${isActiveSeries(item)?'disabled title="Recurring schedule — complete the individual occurrence"':''}
+                class="toggle-btn w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition cursor-pointer ${
+                  item.completed
+                    ? "bg-emerald-500 border-emerald-500 text-white"
+                    : "border-[#C7C6C5] hover:border-emerald-500 text-transparent hover:text-emerald-500"
+                }">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+              </button>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-medium truncate ${item.completed ? "line-through text-[#9A9B9C]" : "text-[#242C39]"}">${escapeHtml(item.title)}</span>
+                  ${item.playAlarmSound ? `<span title="Alarm enabled" class="text-[11px]">🔔</span>` : ""}
+                </div>
+                ${item.description ? `<p class="text-[11px] text-[#667085] truncate">${escapeHtml(item.description)}</p>` : ""}
+              </div>
+            </div>
+
+            <div class="md:col-span-3 pl-8 md:pl-0 flex items-center gap-2 text-xs ${overdue ? "text-red-600 font-medium" : "text-[#667085]"}">
+              <span>${escapeHtml(formatDateTime(item.dateTimeMillis))}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-[#667085]">${item.type === "TASK" ? "Task" : "Reminder"}</span>
+            </div>
+
+            <div class="md:col-span-2 pl-8 md:pl-0">
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full text-white"
+                style="background-color: ${catColor}">
+                ${escapeHtml(item.category || "General")}
+              </span>
+            </div>
+
+            <div class="md:col-span-2 pl-8 md:pl-0 md:text-right text-[11px] text-[#667085]">
+              <span>${escapeHtml(itemRecurrenceLabel(item))}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      target.querySelectorAll(".toggle-btn").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const item = state.reminders.find((r) => r.id === btn.dataset.toggleId);
+          if (!item) return;
+          try {
+            await toggleReminderComplete(item);
+          } catch (err) {
+            showToast("Could not update status: " + err.message, "error");
+          }
+        });
+      });
+
+      target.querySelectorAll(".item-row").forEach((row) => {
+        row.addEventListener("click", () => {
+          const item = state.reminders.find((r) => r.id === row.dataset.id);
+          if (item) openReminderDrawer(item, item.type);
+        });
+      });
+    }
+
+    function renderBoardView(container, items, defaultType) {
+      const cols = [
+        { key: "ATTENTION", title: "Today and overdue", items: items.filter((i) => !i.completed && (isToday(i.dateTimeMillis) || isOverdue(i))) },
+        { key: "UPCOMING", title: "Upcoming", items: items.filter((i) => !i.completed && !isToday(i.dateTimeMillis) && !isOverdue(i)) },
+        { key: "DONE", title: "Completed", items: items.filter((i) => i.completed) }
+      ];
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl mx-auto">
+          ${cols.map((col) => `
+            <div class="bg-[#F2F1F0] rounded-2xl p-3 flex flex-col min-h-[320px]">
+              <div class="flex items-center justify-between px-1 pb-3">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-xs font-semibold uppercase tracking-wider text-[#242C39]">${col.title}</h3>
+                  <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-[#667085]">${col.items.length}</span>
+                </div>
+                <button data-col-add="${col.key}" class="col-add-btn text-xs text-[#667085] hover:text-[#242C39] px-1.5 py-0.5 rounded hover:bg-white cursor-pointer">+</button>
+              </div>
+              <div class="space-y-2.5 flex-1">
+                ${col.items.length === 0 ? `
+                  <div class="border border-dashed border-[#D6D5D4] rounded-xl p-6 text-center text-xs text-[#667085]">Empty</div>
+                ` : col.items.map((item) => `
+                  <div data-card-id="${escapeHtml(item.id)}"
+                    class="board-card bg-white rounded-xl border border-[#E7EAF0] p-3.5 shadow-xs hover:border-[#4266A9]/60 transition cursor-pointer">
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                      <span class="text-[10px] font-medium px-2 py-0.5 rounded-full text-white" style="background-color:${getCategoryColor(item.category)}">
+                        ${escapeHtml(item.category || "General")}
+                      </span>
+                      <button type="button" data-board-toggle="${escapeHtml(item.id)}" ${isActiveSeries(item)?'disabled title="Recurring schedule — complete the individual occurrence"':''}
+                        class="board-toggle-btn w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          item.completed ? "bg-emerald-500 border-emerald-500 text-white" : "border-[#C7C6C5] hover:border-emerald-500 text-transparent"
+                        }">
+                        <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                        </svg>
+                      </button>
+                    </div>
+                    <p class="text-sm font-medium mb-1 ${item.completed ? "line-through text-[#9A9B9C]" : "text-[#242C39]"}">${escapeHtml(item.title)}</p>
+                    ${item.description ? `<p class="text-[11px] text-[#667085] line-clamp-2 mb-2">${escapeHtml(item.description)}</p>` : ""}
+                    <div class="flex items-center justify-between text-[11px] pt-1 border-t border-[#EFF1F4] ${isOverdue(item) ? "text-red-600 font-medium" : "text-[#667085]"}">
+                      <span>${escapeHtml(formatDateTime(item.dateTimeMillis))}</span>
+                      <span>${escapeHtml(itemRecurrenceLabel(item))} ${item.playAlarmSound ? "🔔" : ""}</span>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+      container.querySelectorAll(".col-add-btn").forEach((btn) => {
+        btn.addEventListener("click", () => openReminderDrawer(null, defaultType));
+      });
+      container.querySelectorAll(".board-toggle-btn").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          const item = state.reminders.find((r) => r.id === btn.dataset.boardToggle);
+          if (item) { try { await toggleReminderComplete(item); } catch (err) { showToast(err.message, "error"); } }
+        });
+      });
+      container.querySelectorAll(".board-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const item = state.reminders.find((r) => r.id === card.dataset.cardId);
+          if (item) openReminderDrawer(item, item.type);
+        });
+      });
+    }
+
+    function renderNotesView(container, notes) {
+      container.innerHTML = `
+        <div class="max-w-6xl mx-auto">
+          ${notes.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-[#E7EAF0] p-12 text-center">
+              <p class="text-sm font-medium text-[#242C39] mb-1">Your notebook is empty</p>
+              <p class="text-xs text-[#667085] mb-4">Create quick notes that sync instantly to Firestore.</p>
+              <button id="empty-create-note" class="px-4 py-2 rounded-lg bg-[#4266A9] hover:bg-[#34548E] text-white text-xs font-medium cursor-pointer">+ New note</button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${notes.map((n) => `
+                <article data-note-id="${escapeHtml(n.id)}"
+                  class="note-card bg-white rounded-2xl border border-[#E7EAF0] p-4 shadow-xs hover:border-[#4266A9]/60 hover:shadow-md transition flex flex-col justify-between min-h-[170px] cursor-pointer">
+                  <div>
+                    <div class="flex items-start justify-between gap-2 mb-2">
+                      <h3 class="text-sm font-semibold text-[#242C39] line-clamp-1">${escapeHtml(n.title || "Untitled")}</h3>
+                      <span class="text-[10px] font-medium px-2 py-0.5 rounded-full text-white shrink-0" style="background-color:${getCategoryColor(n.category)}">
+                        ${escapeHtml(n.category || "General")}
+                      </span>
+                    </div>
+                    <p class="text-xs text-[#667085] whitespace-pre-line line-clamp-5 leading-relaxed">${escapeHtml(n.content || "")}</p>
+                  </div>
+                  <div class="mt-4 pt-2.5 border-t border-[#EFF1F4] flex items-center justify-between text-[11px] text-[#9A9B9C]">
+                    <span>${escapeHtml(formatDateTime(n.createdAtMillis))}</span>
+                    <span class="text-[#4266A9] font-medium">Edit</span>
+                  </div>
+                </article>
+              `).join("")}
+            </div>
+          `}
+        </div>
+      `;
+
+      const emptyBtn = document.getElementById("empty-create-note");
+      if (emptyBtn) emptyBtn.addEventListener("click", () => openNoteDrawer(null));
+
+      container.querySelectorAll(".note-card").forEach((card) => {
+        card.addEventListener("click", () => {
+          const note = state.notes.find((n) => n.id === card.dataset.noteId);
+          if (note) openNoteDrawer(note);
+        });
+      });
+    }
+
+    // =========================================================================
+    // DRAWER LATERAL (EDICIÓN / CREACIÓN)
+    // =========================================================================
+    const drawerEl = document.getElementById("detail-drawer");
+    const reminderForm = document.getElementById("reminder-form");
+    const noteForm = document.getElementById("note-form");
+    const drawerCompleteBtn = document.getElementById("drawer-toggle-complete");
+    const drawerDeleteBtn = document.getElementById("drawer-delete-btn");
+
+    function closeDrawer() {
+      drawerEl.classList.add("hidden");
+      state.drawer = {
+        open: false,
+        kind: null,
+        editingId: null,
+        original: null,
+        selectedWeekdays: new Set(),
+      };
+    }
+
+    function renderRecurrenceTimes() {
+      const raw=document.getElementById("rem-recurrence-times"), grid=document.getElementById("rec-time-grid"), type=document.getElementById("rem-recurrence-type").value;
+      const parsed=parseRecurrenceTimes(raw.value), weekly=type==="WEEKLY";
+      const selected=REC_DISPLAY_ORDER.filter(k=>state.drawer.selectedWeekdays.has(k));
+      const groups=weekly?[...(parsed.groups.has("all")?["all"]:[]),...REC_DISPLAY_ORDER.filter(k=>selected.includes(k)||parsed.groups.has(k))]:["all"];
+      document.getElementById("rec-time-help").textContent=weekly?"Add times for each selected day. If no times are set, the saved date's time is used.":"Add one or more times. If none are set, the saved date's time is used.";
+      const diagnostic=document.getElementById("rec-day-diagnostic");
+      diagnostic.textContent=weekly ? `Weekday IDs: ${recurrenceDaysForSave(state.drawer.selectedWeekdays, state.drawer.original?.recurrenceDaysOfWeek) || "None"} · Sunday = 1, Saturday = 7` : "";
+      diagnostic.classList.toggle("hidden", !weekly);
+      const warning=document.getElementById("rec-time-warning");
+      const inactive=weekly&&[...parsed.groups.keys()].some(k=>k!=="all"&&!selected.includes(k));
+      const incompatible=!weekly&&[...parsed.groups.keys()].some(k=>k!=="all");
+      const messages=[]; if(parsed.unknown.length)messages.push("Unrecognized values are preserved in the original format and are not projected.");
+      if(inactive)messages.push("Times for unselected days are preserved but not projected.");
+      if(incompatible)messages.push("Weekly times are saved. Review them in the original format before using this frequency.");
+      if(weekly&&parsed.groups.size&&selected.some(k=>!parsed.groups.has(k)&&!parsed.groups.has("all")))messages.push("Days without times are not projected when other times are configured.");
+      warning.textContent=messages.join(" ");warning.classList.toggle("hidden",!messages.length);
+      grid.innerHTML=groups.length?groups.map(k=>{
+        const list=[...(parsed.groups.get(k)||[])].sort(), inactiveDay=weekly&&k!=="all"&&!selected.includes(k);
+        const name=k==="all"?(weekly?"Shared times (when no day-specific times exist)":"Repeat schedule"):REC_DAYS[Number(k)];
+        return `<div class="rec-time-row" data-time-group="${k}"><div class="rec-time-head"><span>${name}${inactiveDay?' · Not selected':''}</span></div><div class="rec-time-chips">${list.length?list.map(t=>`<span class="rec-chip">${t}<button type="button" data-time-remove="${t}" aria-label="Remove ${t} from ${name}" title="Remove time">×</button></span>`).join(""):'<span class="rec-time-empty">No specific times</span>'}</div><div class="rec-time-add"><input type="time" aria-label="New time: ${name}" value="09:00" step="60"><button type="button" data-time-add>+ Add time</button></div></div>`;
+      }).join(""):'<p class="rec-time-empty">Select one or more days to set their times.</p>';
+      grid.querySelectorAll("[data-time-group]").forEach(row=>{
+        const key=row.dataset.timeGroup;
+        const update=(time,add)=>{const current=parseRecurrenceTimes(raw.value);if(!current.groups.has(key))current.groups.set(key,new Set());const set=current.groups.get(key);if(add)set.add(time);else set.delete(time);if(!set.size)current.groups.delete(key);raw.value=serializeRecurrenceTimes(current);renderRecurrenceTimes();};
+        row.querySelector("[data-time-add]").addEventListener("click",()=>{const time=row.querySelector('input[type="time"]').value;if(/^([01]\d|2[0-3]):[0-5]\d$/.test(time))update(time,true);});
+        row.querySelectorAll("[data-time-remove]").forEach(b=>b.addEventListener("click",()=>update(b.dataset.timeRemove,false)));
+      });
+    }
+    document.getElementById("rem-recurrence-times").addEventListener("input",renderRecurrenceTimes);
+
+    function syncRecurrenceControls() {
+      const recType = document.getElementById("rem-recurrence-type").value;
+      document.getElementById("rem-weekly-box").classList.toggle("hidden", recType !== "WEEKLY");
+      document.getElementById("rem-monthly-box").classList.toggle("hidden", recType !== "MONTHLY");
+      document.getElementById("rem-times-box").classList.toggle("hidden", recType === "ONCE");
+      if(recType!=="ONCE")renderRecurrenceTimes();
+    }
+
+    function renderWeekdayPills() {
+      document.querySelectorAll("#weekday-pills .day-pill").forEach((btn) => {
+        const active = state.drawer.selectedWeekdays.has(btn.dataset.day);
+        btn.classList.toggle("bg-[#4266A9]", active);
+        btn.classList.toggle("text-white", active);
+        btn.classList.toggle("border-[#4266A9]", active);
+        btn.classList.toggle("bg-white", !active);
+      });
+    }
+
+    function openReminderDrawer(item = null, defaultType = "TASK", initialDate = null, projectedMillis = null) {
+      closeCalendarCreate();
+      state.drawer.open = true;
+      state.drawer.kind = "REMINDER_ITEM";
+      state.drawer.editingId = item ? item.id : null;
+      state.drawer.original = item ? { ...item } : null;
+
+      reminderForm.classList.remove("hidden");
+      noteForm.classList.add("hidden");
+      drawerEl.classList.remove("hidden");
+      document.getElementById("rem-form-error").classList.add("hidden");
+
+      const isEdit = Boolean(item);
+      document.getElementById("drawer-mode-badge").textContent = isEdit ? "Edit item" : "New item";
+      drawerDeleteBtn.classList.toggle("hidden", !isEdit || projectedMillis!==null);
+      if (isEdit) updateDrawerCompleteButton(Boolean(item.completed));
+      drawerCompleteBtn.classList.toggle("hidden", !isEdit || projectedMillis!==null || isActiveSeries(item));
+      const projectionNote=document.getElementById("projected-edit-note");
+      projectionNote.classList.toggle("hidden",projectedMillis===null && !(item && (isRecurringSchedule(item)||isOccurrence(item))));
+      projectionNote.textContent=projectedMillis===null?(item && isOccurrence(item)?"Individual occurrence: completing it does not affect the next repeat.":item && isRecurringSchedule(item)?"Recurring schedule: the Android app creates a separate pending occurrence when the alarm fires. Complete that occurrence, not the schedule.":""):`Estimated repeat: ${new Date(projectedMillis).toLocaleString("en-US", {hourCycle:"h23"})}. You are editing the original item and its recurrence rule, not an independent occurrence. The date in this form is the saved date.`;
+
+      const titleInput = document.getElementById("rem-title");
+      titleInput.value = item ? (item.title || "") : "";
+      document.getElementById("rem-title-count").textContent = `${titleInput.value.length}/300`;
+      document.getElementById("rem-type").value = item ? (item.type || "TASK") : defaultType;
+      document.getElementById("rem-category").value = item ? (item.category || "General") : (state.categoryFilter || "General");
+      document.getElementById("rem-datetime").value = toDateTimeLocalValue(item ? item.dateTimeMillis : (initialDate ?? Date.now() + 3600000));
+      document.getElementById("rem-description").value = item ? (item.description || "") : "";
+      document.getElementById("rem-recurrence-type").value = item ? (item.recurrenceType || "ONCE") : "ONCE";
+      document.getElementById("rem-recurrence-type").disabled = Boolean(item && isOccurrence(item));
+      document.getElementById("rem-day-of-month").value = item ? (item.recurrenceDayOfMonth ?? 0) : 1;
+      document.getElementById("rem-recurrence-times").value = item ? (item.recurrenceTimes || "") : "";
+      document.getElementById("rem-include-holidays").checked = item ? Boolean(item.includeOnHolidays) : true;
+      document.getElementById("rem-play-alarm").checked = item ? Boolean(item.playAlarmSound) : (defaultType === "REMINDER");
+
+      state.drawer.selectedWeekdays = parseRecurrenceDays(item?.recurrenceDaysOfWeek);
+      renderWeekdayPills();
+      document.querySelector(".rec-raw").open=false;
+      syncRecurrenceControls();
+      titleInput.focus();
+    }
+
+    function updateDrawerCompleteButton(completed) {
+      drawerCompleteBtn.className = completed
+        ? "flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-500 bg-emerald-50 text-emerald-700 text-xs font-medium transition cursor-pointer"
+        : "flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E7EAF0] bg-white hover:bg-gray-50 text-[#242C39] text-xs font-medium transition cursor-pointer";
+      document.getElementById("drawer-complete-label").textContent = completed ? "Completed" : "Mark complete";
+    }
+
+    function openNoteDrawer(note = null) {
+      state.drawer.open = true;
+      state.drawer.kind = "NOTE";
+      state.drawer.editingId = note ? note.id : null;
+      state.drawer.original = note ? { ...note } : null;
+
+      noteForm.classList.remove("hidden");
+      reminderForm.classList.add("hidden");
+      drawerEl.classList.remove("hidden");
+      drawerCompleteBtn.classList.add("hidden");
+      document.getElementById("note-form-error").classList.add("hidden");
+
+      const isEdit = Boolean(note);
+      document.getElementById("drawer-mode-badge").textContent = isEdit ? "Edit note" : "New note";
+      drawerDeleteBtn.classList.toggle("hidden", !isEdit);
+
+      document.getElementById("note-title").value = note ? (note.title || "") : "";
+      document.getElementById("note-category").value = note ? (note.category || "General") : (state.categoryFilter || "General");
+      document.getElementById("note-content").value = note ? (note.content || "") : "";
+      document.getElementById("note-title").focus();
+    }
+
+    // Eventos del Drawer
+    document.getElementById("drawer-close-btn").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (event) => { if(event.key === "Escape" && state.drawer.open) closeDrawer(); });
+    document.getElementById("rem-cancel-btn").addEventListener("click", closeDrawer);
+    document.getElementById("note-cancel-btn").addEventListener("click", closeDrawer);
+
+    document.getElementById("rem-title").addEventListener("input", (e) => {
+      document.getElementById("rem-title-count").textContent = `${e.target.value.length}/300`;
+    });
+
+    document.getElementById("rem-recurrence-type").addEventListener("change", syncRecurrenceControls);
+
+    document.querySelectorAll("#weekday-pills .day-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = btn.dataset.day;
+        if (state.drawer.selectedWeekdays.has(d)) state.drawer.selectedWeekdays.delete(d);
+        else state.drawer.selectedWeekdays.add(d);
+        renderWeekdayPills();
+        renderRecurrenceTimes();
+      });
+    });
+
+    drawerCompleteBtn.addEventListener("click", async () => {
+      if (state.drawer.kind !== "REMINDER_ITEM" || !state.drawer.original) return;
+      try {
+        await toggleReminderComplete(state.drawer.original);
+        const nextCompleted = !Boolean(state.drawer.original.completed);
+        state.drawer.original.completed = nextCompleted;
+        updateDrawerCompleteButton(nextCompleted);
+      } catch (err) {
+        showToast("Error: " + err.message, "error");
+      }
+    });
+
+    drawerDeleteBtn.addEventListener("click", async () => {
+      if (!state.drawer.editingId) return;
+      if (!confirm(state.drawer.kind === "REMINDER_ITEM" && isRecurringSchedule(state.drawer.original) ? "Delete this recurring schedule and stop future repeats? Previously saved occurrences will remain." : "Permanently delete this item?")) return;
+      try {
+        if (state.drawer.kind === "REMINDER_ITEM") {
+          await removeReminderOrTask(state.drawer.editingId,state.drawer.original);
+        } else if (state.drawer.kind === "NOTE") {
+          await removeNote(state.drawer.editingId);
+        }
+        showToast("Deleted successfully");
+        closeDrawer();
+      } catch (err) {
+        showToast("Could not delete: " + err.message, "error");
+      }
+    });
+
+    reminderForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("rem-form-error");
+      errBox.classList.add("hidden");
+
+      const recType = document.getElementById("rem-recurrence-type").value;
+      const dtVal = document.getElementById("rem-datetime").value;
+      const dtMillis = new Date(dtVal).getTime();
+      if (!Number.isFinite(dtMillis)) {
+        errBox.textContent = "Select a valid date and time.";
+        errBox.classList.remove("hidden");
+        return;
+      }
+
+      const payload = {
+        title: document.getElementById("rem-title").value,
+        type: document.getElementById("rem-type").value,
+        category: document.getElementById("rem-category").value,
+        dateTimeMillis: state.drawer.original && dtVal===toDateTimeLocalValue(state.drawer.original.dateTimeMillis) ? state.drawer.original.dateTimeMillis : Math.trunc(dtMillis),
+        description: document.getElementById("rem-description").value,
+        recurrenceType: recType,
+        recurrenceDaysOfWeek: recType === "WEEKLY"
+          ? recurrenceDaysForSave(state.drawer.selectedWeekdays, state.drawer.original?.recurrenceDaysOfWeek)
+          : "",
+        recurrenceDayOfMonth: recType === "MONTHLY"
+          ? Math.min(31, Math.max(0, Math.trunc(Number(document.getElementById("rem-day-of-month").value) || 0)))
+          : 0,
+        recurrenceTimes: recType === "ONCE"
+          ? ""
+          : document.getElementById("rem-recurrence-times").value,
+        includeOnHolidays: document.getElementById("rem-include-holidays").checked,
+        playAlarmSound: document.getElementById("rem-play-alarm").checked,
+        completed: state.drawer.original ? Boolean(state.drawer.original.completed) : false,
+      };
+
+      const submitBtn = document.getElementById("rem-submit-btn");
+      submitBtn.disabled = true;
+      try {
+        if (state.drawer.editingId) {
+          const changed = await updateReminderOrTask(state.drawer.editingId, state.drawer.original, payload);
+          showToast(changed ? "Changes saved" : "No changes");
+        } else {
+          await createReminderOrTask(payload);
+          showToast("Item created");
+        }
+        closeDrawer();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    noteForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("note-form-error");
+      errBox.classList.add("hidden");
+
+      const payload = {
+        title: document.getElementById("note-title").value,
+        category: document.getElementById("note-category").value,
+        content: document.getElementById("note-content").value,
+      };
+
+      const submitBtn = document.getElementById("note-submit-btn");
+      submitBtn.disabled = true;
+      try {
+        if (state.drawer.editingId) {
+          await updateNote(state.drawer.editingId, state.drawer.original, payload);
+          showToast("Note updated");
+        } else {
+          await createNote(payload);
+          showToast("Note created");
+        }
+        closeDrawer();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // NAVEGACIÓN, MENÚS Y RESPONSIVE
+    // =========================================================================
+    function openMobileSidebar() {
+      document.getElementById("sidebar").classList.remove("-translate-x-full");
+      document.getElementById("sidebar-backdrop").classList.remove("hidden");
+    }
+    function closeMobileSidebar() {
+      document.getElementById("sidebar").classList.add("-translate-x-full");
+      document.getElementById("sidebar-backdrop").classList.add("hidden");
+    }
+
+    document.getElementById("btn-open-sidebar").addEventListener("click", openMobileSidebar);
+    document.getElementById("btn-close-sidebar").addEventListener("click", closeMobileSidebar);
+    document.getElementById("sidebar-backdrop").addEventListener("click", closeMobileSidebar);
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navigateToSection(btn.dataset.nav);
+        closeMobileSidebar();
+        render();
+      });
+    });
+
+    document.getElementById("btn-clear-category").addEventListener("click", () => {
+      state.categoryFilter = null;
+      render();
+    });
+
+    document.querySelectorAll(".layout-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.layout = btn.dataset.layout;
+        render();
+      });
+    });
+
+    document.querySelectorAll(".calendar-type-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.calendarType = btn.dataset.calendarType;
+        if (state.nav !== "CALENDAR") {
+          state.nav = state.calendarType === "TASK" ? "TASKS" : "REMINDERS";
+          state.statusFilter = state.statusByView[state.nav] || "ALL";
+        }
+        state.calendarExpanded.clear();
+        render();
+      });
+    });
+    document.querySelectorAll(".status-filter").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.statusFilter = btn.dataset.status;
+        if (Object.hasOwn(state.statusByView, state.nav)) state.statusByView[state.nav] = state.statusFilter;
+        render();
+      });
+    });
+
+    const handleSearch = (val) => {
+      state.search = val;
+      document.getElementById("search-input").value = val;
+      document.getElementById("search-input-mobile").value = val;
+      renderMain();
+    };
+    document.getElementById("search-input").addEventListener("input", (e) => handleSearch(e.target.value));
+    document.getElementById("search-input-mobile").addEventListener("input", (e) => handleSearch(e.target.value));
+
+    const createDropdown = document.getElementById("create-dropdown");
+    document.getElementById("btn-create-menu").addEventListener("click", (e) => {
+      e.stopPropagation();
+      createDropdown.classList.toggle("hidden");
+    });
+    document.addEventListener("click", () => createDropdown.classList.add("hidden"));
+
+    createDropdown.querySelectorAll("button[data-create]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        createDropdown.classList.add("hidden");
+        closeMobileSidebar();
+        const kind = btn.dataset.create;
+        if (kind === "NOTE") openNoteDrawer(null);
+        else openReminderDrawer(null, kind);
+      });
+    });
+
+    document.getElementById("btn-quick-add-top").addEventListener("click", (event) => {
+      if (isCalendarView()) { if(calendarCreateAnchor?.id === "btn-quick-add-top") closeCalendarCreate(true); else openCalendarCreate(null,event); return; }
+      if (state.nav === "NOTES") openNoteDrawer(null);
+      else if (state.nav === "REMINDERS") openReminderDrawer(null, "REMINDER");
+      else openReminderDrawer(null, "TASK");
+    });
+
+    // Local backup module: use the authenticated Firebase SDK, never export credentials.
+    const bk = id => document.getElementById(id);
+    let backupToken = null, backupBusy = false, backupPolling = false, backupRetryAt = 0, backupUid = null, backupState = null;
+    const backupOrigin = location.protocol === 'http:' && ['localhost','127.0.0.1'].includes(location.hostname);
+    function bkMessage(msg, error=false) { bk('bk-message').textContent=msg; bk('bk-message').style.color=error?'#b54747':'#4266a9'; }
+    async function bkApi(path, fields={}, uid=state.user?.uid, retry=true) {
+      if(!uid) throw new Error('Sign in to Google first.');
+      if(!backupOrigin) throw new Error('Open FlowSpace using the updated Windows launcher.');
+      if(!backupToken){const response=await fetch('/api/session',{cache:'no-store'});if(!response.ok)throw new Error('Restart the updated FlowSpace server.');backupToken=(await response.json()).token;}
+      const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-FlowSpace-Token':backupToken},body:JSON.stringify({uid,...fields})});
+      if(response.status===403 && retry){backupToken=null;return bkApi(path,fields,uid,false);}
+      let result;try{result=await response.json();}catch{throw new Error('Restart the updated FlowSpace server.');}
+      if(!response.ok)throw new Error(result.error||'Local backup request failed.');return result;
+    }
+    // Tagged values preserve Firestore types and avoid collisions with ordinary map keys.
+    function bkEncode(v){
+      if(v instanceof Timestamp)return {$type:'timestamp',seconds:v.seconds,nanoseconds:v.nanoseconds};
+      if(v instanceof GeoPoint)return {$type:'geopoint',latitude:v.latitude,longitude:v.longitude};
+      if(v instanceof Bytes)return {$type:'bytes',value:v.toBase64()};
+      if(v instanceof DocumentReference)return {$type:'reference',path:v.path};
+      if(v===null||typeof v==='string'||typeof v==='boolean')return v;
+      if(typeof v==='number'){if(Number.isNaN(v))return {$type:'number',value:'NaN'};if(!Number.isFinite(v))return {$type:'number',value:v>0?'Infinity':'-Infinity'};if(Object.is(v,-0))return {$type:'number',value:'-0'};return v;}
+      if(Array.isArray(v))return v.map(bkEncode);
+      if(v && Object.getPrototypeOf(v)===Object.prototype)return {$type:'map',entries:Object.entries(v).map(([k,val])=>[k,bkEncode(val)])};
+      throw new Error('Unsupported Firestore value; backup not written.');
+    }
+    function bkDecode(v){
+      if(v===null||['string','number','boolean'].includes(typeof v))return v;
+      if(Array.isArray(v))return v.map(bkDecode);
+      if(!v||typeof v!=='object')throw new Error('Invalid backup value.');
+      switch(v.$type){
+        case 'timestamp': return new Timestamp(v.seconds,v.nanoseconds);
+        case 'geopoint': return new GeoPoint(v.latitude,v.longitude);
+        case 'bytes': return Bytes.fromBase64String(v.value);
+        case 'reference': return doc(db,v.path);
+        case 'number': if(!['NaN','Infinity','-Infinity','-0'].includes(v.value))throw new Error('Invalid special number.');return Number(v.value);
+        case 'map': return Object.fromEntries(v.entries.map(([k,val])=>[k,bkDecode(val)]));
+        default: throw new Error('Unknown backup value type.');
+      }
+    }
+    async function bkRead(uid){
+      const startedAt=new Date().toISOString();
+      const [rem,notes]=await Promise.all(['reminders','notes'].map(group=>getDocsFromServer(collection(db,'users',uid,group))));
+      if(state.user?.uid!==uid)throw new Error('Account changed during backup.');
+      if([rem,notes].some(s=>s.metadata.fromCache||s.metadata.hasPendingWrites))throw new Error('Wait for Firebase to finish syncing before backing up.');
+      const encode=s=>s.docs.map(d=>({id:d.id,data:Object.fromEntries(Object.entries(d.data()).map(([k,v])=>[k,bkEncode(v)]))}));
+      return {schema:1,project:firebaseConfig.projectId,database:'ai-studio-android-recordat-9d43f46d-bae2-4de2-9618-2f092f409bf0',uid,startedAt,readAt:new Date().toISOString(),reminders:encode(rem),notes:encode(notes)};
+    }
+    function bkRender(result,fill=false){
+      backupState=result;
+      if(fill){bk('bk-enabled').checked=result.enabled;bk('bk-time').value=result.time;bk('bk-startup').checked=result.startup;}
+      bk('bk-startup').disabled=!result.windows;bk('bk-open-folder').disabled=!result.windows;
+      bk('bk-last').textContent=result.last?`Last successful backup: ${new Date(result.last.savedAt).toLocaleString('en-US')} · ${result.last.reminders} tasks/reminders · ${result.last.notes} notes`:'No successful backup yet.';
+      bk('bk-count').textContent=`${result.count} backup file${result.count===1?'':'s'}`;
+      bk('bk-folder').textContent=result.folder;
+    }
+    async function bkWrite(uid,automatic=false){
+      const payload=await bkRead(uid);const result=await bkApi('backup/save',{payload,automatic},uid);
+      if(state.user?.uid===uid)bkRender(result);return result;
+    }
+    function bkButtons(){for(const id of ['bk-now','bk-save-settings','bk-restore','bk-startup'])bk(id).disabled=backupBusy||(id==='bk-startup'&&!backupState?.windows);}
+    async function runBackup(automatic=false){
+      if(backupBusy||!state.user)return;
+      const uid=state.user.uid;backupBusy=true;bkButtons();bkMessage('Reading current data from Firebase…');
+      try{const r=await bkWrite(uid,automatic);if(state.user?.uid===uid){bkMessage(r.skipped?'Today’s backup is already saved.':`Backup saved and verified: ${r.file}`);if(!r.skipped)showToast('Backup saved successfully.');}backupRetryAt=0;}
+      catch(e){backupRetryAt=Date.now()+5*60*1000;bkMessage(e.message,true);showToast('Backup failed: '+e.message,'error');}
+      finally{backupBusy=false;bkButtons();}
+    }
+    async function backupPoll(force=false){
+      if(!state.user||!backupOrigin||backupPolling||backupBusy)return;
+      backupPolling=true;const uid=state.user.uid;
+      try{const r=await bkApi('backup/status',{},uid);if(state.user?.uid!==uid)return;const changed=backupUid!==uid;backupUid=uid;bkRender(r,changed||force);if(r.due&&(changed||Date.now()>=backupRetryAt))await runBackup(true);}
+      catch(e){if(force||bk('backup-dialog').open)bkMessage('Backup service unavailable: '+e.message,true);}
+      finally{backupPolling=false;}
+    }
+    bk('backup-settings-open').addEventListener('click',()=>{closeMobileSidebar();bk('backup-dialog').showModal();backupPoll(true);if(!backupOrigin)bkMessage('Use the Windows launcher to enable local backups.',true);});
+    bk('bk-close').addEventListener('click',()=>bk('backup-dialog').close());
+    bk('bk-now').addEventListener('click',()=>runBackup());
+    bk('bk-save-settings').addEventListener('click',async()=>{
+      if(backupBusy)return;backupBusy=true;bkButtons();
+      try{const r=await bkApi('backup/settings',{enabled:bk('bk-enabled').checked,time:bk('bk-time').value});bkRender(r,true);bkMessage('Daily backup schedule saved.');}
+      catch(e){bkMessage(e.message,true);}finally{backupBusy=false;bkButtons();}backupPoll();
+    });
+    bk('bk-startup').addEventListener('change',async()=>{
+      const wanted=bk('bk-startup').checked;bk('bk-startup').disabled=true;
+      try{const r=await bkApi('startup',{enabled:wanted});bk('bk-startup').checked=r.startup;bkMessage(r.startup?'FlowSpace will open at Windows sign-in.':'Automatic Windows startup disabled.');}
+      catch(e){bk('bk-startup').checked=!wanted;bkMessage(e.message,true);}finally{bk('bk-startup').disabled=!backupState?.windows;}
+    });
+    bk('bk-open-folder').addEventListener('click',async()=>{try{await bkApi('backup/open');}catch(e){bkMessage(e.message,true);}});
+    function inspectAndroidBackup(data, uid){
+      const legacy=Array.isArray(data);
+      if(!legacy && (!data || data.appName!=="Recordatorios" || ![2,3].includes(data.version)))return null;
+      const reminders=legacy?data:data.reminders, notes=legacy?[]:data.notes;
+      if(!Array.isArray(reminders)||!Array.isArray(notes)||!reminders.every(r=>r && typeof r.title==="string" && typeof r.dateTimeMillis==="number" && typeof r.isCompleted==="boolean"))throw new Error("Invalid Android backup structure.");
+      const transfers=legacy?[]:(data.occurrenceTransfers??[]), conflicts=legacy?[]:(data.occurrenceConflicts??[]);
+      if(!Array.isArray(transfers)||!Array.isArray(conflicts))throw new Error("Invalid Android transfer or conflict list.");
+      const owner=legacy?"":String(data.ownerId??"");
+      return {version:legacy?1:data.version,reminders:reminders.length,notes:notes.length,occurrences:reminders.filter(r=>/^occ_[a-f0-9]{64}$/.test(r.cloudId||"")).length,pending:reminders.filter(r=>!r.isCompleted).length,transfers:transfers.length,conflicts:conflicts.length,owner:!owner?"Not recorded":owner===uid?"Matches signed-in account":"Different account"};
+    }
+    bk('bk-restore').addEventListener('click',()=>bk('bk-file').click());
+    bk('bk-file').addEventListener('change',async()=>{
+      const file=bk('bk-file').files[0];bk('bk-file').value='';if(!file||backupBusy||!state.user)return;
+      const uid=state.user.uid;backupBusy=true;bkButtons();
+      try{
+        if(file.size>60*1024*1024)throw new Error('Backup file is too large.');
+        const envelope=JSON.parse(await file.text());
+        const android=inspectAndroidBackup(envelope,uid);
+        if(android){bkMessage(`Android v${android.version} backup · ${android.reminders} reminders/tasks (${android.pending} pending; ${android.occurrences} occurrences) · ${android.notes} notes · ${android.transfers} transfers · ${android.conflicts} conflicts · Owner: ${android.owner}. Inspection only; no records written. Keep this file and use Android for recovery after validation.`);return;}
+        await bkApi('backup/verify',{envelope},uid);
+        const payload=envelope.payload;const live=await bkRead(uid);const plan=[];
+        for(const group of ['reminders','notes']){
+          const ids=new Set(live[group].map(d=>d.id));
+          for(const d of payload[group])if(!ids.has(d.id)){
+            const data=Object.fromEntries(Object.entries(d.data).map(([k,v])=>[k,bkDecode(v)]));
+            if(data.userId!==uid)throw new Error('Backup record has an invalid owner.');
+            plan.push({group,id:d.id,data});
+          }
+        }
+        if(!plan.length){bkMessage('No missing records found. Nothing was changed.');return;}
+        if(!confirm(`Restore up to ${plan.length} missing records from ${new Date(payload.savedAt).toLocaleString('en-US')}? Existing records will not be changed. A fresh backup will be created first. `))return;
+        await bkWrite(uid,false);
+        let restored=0,skipped=0,failed=[];
+        for(const item of plan){
+          if(state.user?.uid!==uid)throw new Error(`Account changed. ${restored} records already restored.`);
+          try{const ref=doc(db,'users',uid,item.group,item.id);const wrote=await runTransaction(db,async tx=>{const snapshot=await tx.get(ref);if(snapshot.exists())return false;tx.set(ref,{...item.data,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});return true;});if(wrote)restored++;else skipped++;}
+          catch(e){failed.push(`${item.id}: ${e.message}`);}
+        }
+        bkMessage(`Restored ${restored}; skipped ${skipped}; failed ${failed.length}. ${failed.length?'First error: '+failed[0]:''}`,failed.length>0);
+        showToast(`Restore finished: ${restored} recovered, ${skipped} skipped, ${failed.length} failed.`,failed.length?'error':'info');
+      }catch(e){bkMessage('Restore stopped: '+e.message,true);}finally{backupBusy=false;bkButtons();}
+    });
+    setInterval(()=>backupPoll(),30000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)backupPoll();});
+    window.addEventListener('online',()=>backupPoll());
+
+  </script>
+</body>
+</html>

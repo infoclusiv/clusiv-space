@@ -28,3 +28,7 @@ debug.keystore
 /builds/
 /app/build/
 /node_modules/
+
+# Desktop local Firebase client configuration
+/desktop/firebase-config.local.json
+/desktop/__pycache__/

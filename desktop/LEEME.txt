@@ -1,0 +1,138 @@
+FLOWSPACE — Calendario personal
+=============================
+
+INSTALACION EN WINDOWS
+1. Extrae el ZIP completo en una carpeta permanente (por ejemplo Documentos\FlowSpace).
+2. Si tu servidor anterior sigue funcionando en el puerto 8000, cierralo primero.
+3. Haz doble clic en Crear_acceso_directo.vbs. Aparecera FlowSpace en el escritorio.
+4. Abre FlowSpace desde ese icono. El servidor se inicia de forma oculta y abre el navegador.
+   Tambien puedes abrir Abrir_FlowSpace.vbs directamente.
+
+Requisitos: Python 3.8 o superior instalado (py o python en PATH), navegador e Internet.
+Si Windows bloquea los scripts VBS, usa Abrir_FlowSpace.cmd; dejara una consola abierta.
+Si no hay Python: https://www.python.org/downloads/windows/ (activar Add Python to PATH).
+No se requieren paquetes de Python adicionales ni permisos de administrador.
+
+El servidor escucha solo en 127.0.0.1:8000 y abre http://localhost:8000/.
+Si se vuelve a abrir el icono mientras esta activo, reutiliza el servidor. No crea otro.
+El servidor sigue activo al cerrar la pestaña y se cierra al apagar Windows.
+Para detenerlo manualmente, identifica el proceso Python de servidor.py en el Administrador
+ de tareas (Detalles, columna Linea de comandos); no cierres otros procesos Python.
+Si antes usabas otro puerto, puedes cambiar PORT en servidor.py para conservar el origen.
+Si Google muestra auth/unauthorized-domain, comprueba que localhost este autorizado
+ en Firebase Authentication > Settings > Authorized domains. No cambies la base de datos.
+
+NOVEDADES (2.5) — BACKUPS E INICIO AUTOMATICO
+IMPORTANTE: esta version cambia index.html Y servidor.py. No actualices solo el HTML.
+Cierra el servidor anterior antes de reemplazar los archivos. Lo mas sencillo es
+reiniciar Windows tras reemplazarlos (si el archivo esta bloqueado, reinicia primero).
+Conserva la carpeta anterior o una copia de sus archivos hasta verificar la nueva version.
+
+1. Extrae el ZIP completo en tu carpeta FlowSpace existente (o una nueva carpeta permanente).
+2. Si cambiaste de carpeta, vuelve a ejecutar Crear_acceso_directo.vbs.
+3. Abre FlowSpace e inicia sesion en Google con la misma cuenta. Settings & backups
+   se encuentra en la barra lateral. El primer backup se intenta automaticamente.
+4. Daily automatic backups esta habilitado inicialmente a las 20:00 (hora local de Windows).
+   Cambia la hora y pulsa Save schedule. Back up now crea una copia adicional.
+5. Comprueba Last successful backup, el numero de documentos y Open backup folder.
+6. Activa Launch at Windows sign-in si quieres iniciar FlowSpace al iniciar sesion.
+   No necesita permisos de administrador. Se registra en HKCU Run. Puedes desactivarlo
+   desde el mismo control o en las aplicaciones de inicio de Windows.
+
+COPIAS DE SEGURIDAD
+- Ubicacion: %LOCALAPPDATA%\FlowSpace\Backups\<identificador de cuenta>.
+  Se conserva aunque actualices o elimines la carpeta de instalacion de FlowSpace.
+- Cada JSON contiene los documentos de reminders (tareas y recordatorios) y notes,
+  IDs originales, campos, horarios y reglas de recurrencia. No incluye otras colecciones,
+  configuracion exclusiva del movil ni credenciales. Los valores Firestore se codifican
+  con tipos explicitos cuando procede. Las dos colecciones se leen del servidor, no
+  de la cache; no es una instantanea atomica entre ambas colecciones.
+- Archivos independientes, fechados en UTC, con hash SHA-256 y escritura atomica.
+  No se sobrescriben ni eliminan automaticamente; controla el espacio disponible.
+  El hash detecta corrupcion accidental, no es una firma contra alteraciones intencionales.
+- Los JSON contienen datos personales sin cifrado propio. Protege tu cuenta de Windows.
+  Copia periodicamente la carpeta a otro disco o almacenamiento de confianza. No es
+  un respaldo fuera del equipo por si solo. No cambies ni edites los JSON.
+- Requiere Internet, Google autenticado y el servidor local activo. El navegador realiza
+  las lecturas con Firebase SDK. No se guardan tokens fuera del navegador. Si la pestana
+  se cierra, el servidor intenta abrir el navegador predeterminado una vez por dia
+  despues de la hora programada si no detecta una pestana activa. Puede abrir una
+  pestana adicional si el navegador suspende la pagina. Si Windows esta apagado o
+  suspendido, o Google requiere iniciar sesion, no se genera una copia en ese momento.
+  Al volver a abrir con sesion valida se intenta recuperar la copia pendiente, no el
+  estado historico de los dias perdidos. Un error de red se reintenta aproximadamente
+  cada cinco minutos mientras el navegador esta activo. Comprueba el ultimo exito.
+- No activa backups nativos de Firebase, no modifica reglas ni configura facturacion.
+  Las lecturas adicionales cuentan para los limites normales de Firestore.
+
+RESTAURACION CONSERVADORA
+Settings & backups > Restore missing records > Choose backup file. Selecciona un JSON
+creado por esta version. Se verifica el hash, la cuenta y la base. Se detectan IDs faltantes,
+se pide confirmacion y se hace un backup actual antes de escribir. Solo se crean registros
+faltantes con sus IDs; los existentes nunca se borran ni sobrescriben, incluso si aparecen
+mientras se restaura. Las marcas createdAt/updatedAt se regeneran al restaurar para
+compatibilidad con las reglas. El resto de campos se conserva. Firestore puede rechazar
+una escritura por permisos o reglas, se informan los errores y puede haber una restauracion
+parcial. No es una importacion de backups del movil ni una restauracion completa de versiones
+anteriores de registros existentes. No pruebes restaurando datos reales sin revisar primero.
+
+VALIDACION: API local y navegador Chromium con Firebase simulado; no se probaron cuenta
+real, reglas de restauracion ni registro de inicio en Windows. Revisa las copias tras instalar.
+
+NOVEDADES (2.4)
+- Corrige la interpretacion semanal: domingo=1, sabado=7, segun el comportamiento movil reportado.
+- La misma numeracion se usa en el editor, las horas por dia, las proyecciones y el guardado.
+- El orden visual sigue siendo lunes a domingo. Las reglas existentes no se migran.
+- El formato avanzado muestra los IDs de dias. Confirma el ejemplo real del movil antes de editar reglas.
+- Las reglas creadas o modificadas con versiones web anteriores pueden necesitar revision manual.
+- No se ha verificado el codigo movil ni los documentos reales de Firebase.
+
+NOVEDADES (2.3)
+- Interfaz en ingles: navegacion, formularios, calendario, horarios, avisos y menus.
+- Calendario con dos pestanas: Tasks y Reminders. Tasks es la vista inicial.
+- El estado All/Pending/Completed solo filtra las vistas no calendario.
+- Create new abre un menu New task / New reminder, desde cualquiera de las pestanas.
+- Los nombres y textos de los registros y categorias existentes no se traducen.
+- Los datos y las reglas de recurrencia mantienen su formato original.
+
+FUNCIONES CONSERVADAS (2.2)
+- Clic en cualquier zona libre de un dia o en +: menu Nueva tarea / Nuevo recordatorio.
+- Proyeccion visual de repeticiones futuras diarias, semanales y mensuales.
+- Boton Repeats para mostrar u ocultar las proyecciones.
+- Bordes discontinuos para fechas estimadas. No son documentos independientes.
+- Las proyecciones no se arrastran, completan ni eliminan; al abrirlas se edita el original.
+- Horas de repeticion agrupadas por dia, con selector de hora y botones para agregar/quitar.
+- El formato original sigue disponible en la seccion avanzada; no se altera al visualizarlo.
+- Arrastre y resaltado del dia de destino con transiciones mas suaves.
+
+FUNCIONES CONSERVADAS (2.1)
+- Arrastra el titulo de una tarjeta a otro dia visible para moverla sin cambiar su hora.
+- Los recordatorios recurrentes requieren confirmacion; la regla se conserva.
+- Si falla el guardado o la fecha cambio en otro dispositivo, se muestra un aviso.
+- En pantallas tactiles o para fechas fuera del mes visible, usa el formulario de edicion.
+- Calendario mensual como vista inicial; meses anterior/siguiente y boton Today.
+- Calendario independiente por tipo: Tasks o Reminders.
+- Colores suaves por categoria, hora, estado completado y simbolo de recurrencia.
+- Agrega desde el espacio libre o + en un dia (fecha elegida, 09:00 por defecto, editable).
+- Abre el titulo para editar; marca el circulo para completar o reabrir.
+- Muestra hasta tres elementos por dia y permite expandir el resto.
+- Filtros, buscador, categorias, notas y vistas anteriores conservados.
+
+DATOS
+El HTML mantiene el proyecto Firebase, base Firestore, rutas y operaciones originales.
+No hay migracion ni una base nueva. Inicia sesion con la misma cuenta de Google.
+El calendario muestra fechas guardadas y proyecciones locales calculadas, sin crear
+registros, alarmas ni escrituras adicionales en Firebase. Solo proyecta instantes futuros
+posteriores a la fecha guardada, de series pendientes con reglas reconocidas.
+Semanal: 1=domingo, 2=lunes, ..., 7=sabado (convencion Android Calendar); las horas por dia tienen prioridad sobre las comunes.
+Si no hay horarios definidos, usa la hora de la fecha principal. Con horarios definidos,
+los dias semanales sin horario propio ni comun no se proyectan. Horarios de dias no
+seleccionados se conservan y no se proyectan. Las reglas desconocidas se preservan.
+Mensual: omite meses sin el dia solicitado (ej. 31 de febrero); no verifica festivos.
+Estas son decisiones conservadoras de visualizacion, no cambios en la app movil.
+No se ha verificado el algoritmo de recurrencia de la app movil ni la cuenta real.
+La recurrencia efectiva sigue siendo la del sistema original. Las alarmas web siguen necesitando
+ la pagina abierta, como antes. No se realizaron escrituras en tu base real durante el desarrollo.
+
+Para actualizar desde tu version anterior, guarda una copia de tu HTML original.
+Para 2.5 debes reemplazar todos los archivos y reiniciar el servidor.

@@ -17,3 +17,14 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+
+# Local secrets, signing materials and generated artifacts
+/app/google-services.json
+*.jks
+*.keystore
+.env.*
+!.env.example
+/backups/
+/builds/
+/app/build/
+/node_modules/

@@ -383,7 +383,7 @@
         </div>
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
-            <img id="user-avatar" src="" alt="Avatar" class="w-8 h-8 rounded-full object-cover bg-white/10 shrink-0" />
+            <div id="user-avatar" class="w-8 h-8 rounded-full overflow-hidden bg-white/10 shrink-0 flex items-center justify-center" aria-hidden="true"></div>
             <div class="min-w-0">
               <p id="user-name" class="text-xs font-medium text-white truncate"></p>
               <p id="user-email" class="text-[10px] text-white/50 truncate"></p>
@@ -889,6 +889,39 @@
       await signOut(auth);
     });
 
+    // Keep a local initials fallback visible until the real profile image loads.
+    function renderUserAvatar(user) {
+      const container = document.getElementById("user-avatar");
+      const fallback = document.createElement("span");
+      fallback.className = "text-xs font-semibold text-white";
+      const name = (user?.displayName || user?.email || "U").trim();
+      fallback.textContent = name.split(/\s+/).filter(Boolean).slice(0, 2)
+        .map(part => Array.from(part)[0] || "").join("").toUpperCase() || "U";
+      container.replaceChildren(fallback);
+      if (!user) return;
+
+      const urls = [user.photoURL, ...(user.providerData || []).map(provider => provider.photoURL)];
+      const candidates = [...new Set(urls.filter(url => {
+        try { return new URL(url).protocol === "https:"; }
+        catch { return false; }
+      }))];
+      // A detached image cannot display a broken-image icon. Do not send the
+      // localhost referrer to the image provider or leak the name to an avatar service.
+      function tryNext(index) {
+        if (!container.contains(fallback) || index >= candidates.length) return;
+        const photo = document.createElement("img");
+        photo.alt = "";
+        photo.className = "w-full h-full rounded-full object-cover";
+        photo.referrerPolicy = "no-referrer";
+        photo.onload = () => {
+          if (container.contains(fallback)) container.replaceChildren(photo);
+        };
+        photo.onerror = () => tryNext(index + 1);
+        photo.src = candidates[index];
+      }
+      tryNext(0);
+    }
+
     onAuthStateChanged(auth, (user) => {
       authLoading.classList.add("hidden");
       cleanupListeners();
@@ -896,6 +929,7 @@
       if (!user) {
         resetSyncDiag();
         state.user = null;
+        renderUserAvatar(null);
         state.reminders = [];
         state.notes = [];
         state.calendarDrag = null;
@@ -921,8 +955,7 @@
 
       document.getElementById("user-name").textContent = user.displayName || "User";
       document.getElementById("user-email").textContent = user.email || "";
-      document.getElementById("user-avatar").src =
-        user.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName || "U")}&background=F06A6A&color=fff`;
+      renderUserAvatar(user);
 
       subscribeRealtime(user.uid);
       render();

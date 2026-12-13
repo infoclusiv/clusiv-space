@@ -1,7 +1,8 @@
 package com.example.util
 
 import android.content.Context
-import android.util.AtomicFile
+import android.os.Build
+import android.system.Os
 import androidx.room.withTransaction
 import com.example.data.database.ReminderDatabase
 import com.example.data.model.Note
@@ -12,6 +13,9 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 object AccountSwitchGuard {
@@ -76,9 +80,9 @@ object AccountSwitchGuard {
 
     private fun readJournal(context: Context): Triple<TransitionState, String, String?>? {
         val file = journalFile(context)
-        if (!file.exists() && !File(file.path + ".bak").exists()) return null
+        if (!hasStash(file)) return null
         return runCatching {
-            val text = AtomicFile(file).readFully().toString(Charsets.UTF_8)
+            val text = readCommitted(file)
             if (text.isBlank()) throw IllegalStateException("Empty transition journal")
             val obj = JSONObject(text)
             val state = TransitionState.valueOf(obj.getString("state"))
@@ -94,8 +98,7 @@ object AccountSwitchGuard {
 
     private fun clearJournal(context: Context) {
         val file = journalFile(context)
-        AtomicFile(file).delete()
-        check(!file.exists() && !File(file.path + ".bak").exists()) { "No se pudo limpiar el diario." }
+        deleteCommitted(file)
     }
 
     suspend fun ensureAccountScope(context: Context, newUid: String): Boolean {
@@ -126,7 +129,7 @@ object AccountSwitchGuard {
                     val incomingFile = stashFile(app, targetUid)
                     if (activeUid == targetUid) {
                         // The ownership commit follows the Room commit. Never replay over a committed DB.
-                        AtomicFile(incomingFile).delete()
+                        deleteCommitted(incomingFile)
                         clearJournal(app)
                     } else if (state == TransitionState.STASHING_PREVIOUS) {
                         // The DB is still the previous account. Retry from the beginning without wiping.
@@ -146,7 +149,7 @@ object AccountSwitchGuard {
                         check(prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()) {
                             "No se pudo confirmar el propietario restaurado."
                         }
-                        AtomicFile(incomingFile).delete()
+                        deleteCommitted(incomingFile)
                         clearJournal(app)
                         switchedOrRestored = true
                     }
@@ -184,7 +187,7 @@ object AccountSwitchGuard {
                             }
                             switchedOrRestored = restoredReminders.isNotEmpty() || stash.notes.isNotEmpty()
                         }
-                        AtomicFile(stashF).delete()
+                        deleteCommitted(stashF)
                     }
                     return@withLock
                 }
@@ -260,7 +263,7 @@ object AccountSwitchGuard {
                     "No se pudo confirmar el nuevo propietario."
                 }
                 writeJournal(app, TransitionState.COMMITTED, newUid, previousUid)
-                AtomicFile(newStashFile).delete()
+                deleteCommitted(newStashFile)
                 clearJournal(app)
                 switchedOrRestored = true
             }
@@ -410,19 +413,57 @@ object AccountSwitchGuard {
     private fun hasStash(file: File): Boolean =
         file.exists() || File(file.path + ".bak").exists()
 
+    // The platform AtomicFile implementation can use File.renameTo, whose replacement
+    // behavior differs on Windows (Robolectric). Require an atomic replacement explicitly.
+    // No delete-then-rename or direct write fallback is allowed.
+    private fun replaceAtomically(source: File, destination: File) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            Files.move(source.toPath(), destination.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } else {
+            // Android API 24-25: POSIX rename on the same filesystem is atomic.
+            Os.rename(source.absolutePath, destination.absolutePath)
+        }
+    }
+
+    private fun restoreLegacyBackup(file: File) {
+        val backup = File(file.path + ".bak")
+        if (backup.exists()) replaceAtomically(backup, file)
+    }
+
+    private fun readCommitted(file: File): String {
+        restoreLegacyBackup(file)
+        return file.readText(Charsets.UTF_8)
+    }
+
+    private fun deleteCommitted(file: File) {
+        restoreLegacyBackup(file)
+        // Discard incomplete staging before removing the committed file.
+        val staged = File(file.path + ".new")
+        check(!staged.exists() || staged.delete()) { "No se pudo limpiar ${staged.name}" }
+        check(!file.exists() || file.delete()) { "No se pudo limpiar ${file.name}" }
+        check(!hasStash(file)) { "El archivo sigue presente: ${file.name}" }
+    }
+
     private fun writeAtomic(file: File, content: String) {
-        val atomic = AtomicFile(file)
-        val stream = atomic.startWrite()
-        try {
-            stream.write(content.toByteArray(Charsets.UTF_8))
+        restoreLegacyBackup(file)
+        val staged = File(file.path + ".new")
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        // Same directory ensures the staging and destination are on the same filesystem.
+        // Close the handle before replacing the file, including on Windows.
+        FileOutputStream(staged).use { stream ->
+            stream.write(bytes)
+            stream.flush()
             stream.fd.sync()
-            atomic.finishWrite(stream)
-            check(atomic.readFully().toString(Charsets.UTF_8) == content) {
-                "No se pudo verificar la escritura de ${file.name}"
-            }
-        } catch (e: Exception) {
-            atomic.failWrite(stream)
-            throw e
+        }
+        check(staged.readBytes().contentEquals(bytes)) {
+            "No se pudo verificar la escritura temporal de ${file.name}"
+        }
+        replaceAtomically(staged, file)
+        // If replacement fails, propagate the exception and do not advance the journal state.
+        // Never remove the committed file on a verification failure.
+        check(file.readBytes().contentEquals(bytes)) {
+            "No se pudo verificar la escritura de ${file.name}"
         }
     }
 
@@ -431,7 +472,7 @@ object AccountSwitchGuard {
             throw CorruptStashException("Stash file does not exist: ${file.name}")
         }
         val text = try {
-            AtomicFile(file).readFully().toString(Charsets.UTF_8)
+            readCommitted(file)
         } catch (e: Exception) {
             throw CorruptStashException("No se pudo leer ${file.name}: ${e.localizedMessage}")
         }

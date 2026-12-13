@@ -52,7 +52,7 @@ class HardenedDataIntegrityRobolectricTest {
         app.deleteDatabase("reminder_database")
         app.getSharedPreferences("occurrence_conflicts_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         app.getSharedPreferences("sync_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        app.filesDir.listFiles { _, name -> name.startsWith("account_stash_") || name == "account_transition_journal.json" }?.forEach(File::delete)
+        app.filesDir.listFiles { _, name -> name.startsWith("account_stash_") || name.startsWith("account_transition_journal.json") }?.forEach(File::delete)
         AccountSwitchGuard.injectionFailurePoint = null
     }
 
@@ -87,7 +87,7 @@ class HardenedDataIntegrityRobolectricTest {
             AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
             fail("Expected failure at $point")
         } catch (e: IllegalStateException) {
-            assertTrue(e.message.orEmpty().contains(point))
+            if (!e.message.orEmpty().contains(point)) throw e
         } finally {
             AccountSwitchGuard.injectionFailurePoint = null
         }
@@ -126,6 +126,23 @@ class HardenedDataIntegrityRobolectricTest {
     @Test
     fun crashSafeAccountSwitchingAfterRestoreBeforeCommit() = runBlocking {
         assertBothAccountsSurvive("AFTER_RESTORE_BEFORE_COMMIT")
+    }
+
+    @Test
+    fun atomicStashReplacementPreservesExistingAndNewRecords() = runBlocking {
+        val uid = "uid_atomic_replace"
+        val now = System.currentTimeMillis()
+        val first = Reminder(title = "Primer recordatorio", dateTimeMillis = now, cloudId = "first_reminder")
+        val second = Reminder(title = "Segundo recordatorio: café", dateTimeMillis = now + 60000L, cloudId = "second_reminder")
+        val note = Note(title = "Nota", content = "Información", createdAtMillis = now, cloudId = "note_atomic")
+        AccountSwitchGuard.stashForeignBackupItems(app, uid, listOf(first), emptyList())
+        AccountSwitchGuard.stashForeignBackupItems(app, uid, listOf(second), listOf(note))
+        val file = AccountSwitchGuard.stashFile(app, uid)
+        val restored = AccountSwitchGuard.readStashStrict(file, uid)
+        assertEquals(setOf(first, second), restored.reminders.toSet())
+        assertEquals(2, restored.reminders.size)
+        assertEquals(listOf(note), restored.notes)
+        assertFalse(File(file.path + ".new").exists())
     }
 
     @Test

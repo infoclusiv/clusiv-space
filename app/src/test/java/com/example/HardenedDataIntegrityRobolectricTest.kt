@@ -67,104 +67,65 @@ class HardenedDataIntegrityRobolectricTest {
         assertTrue("Condition timed out after ${timeoutMs}ms", condition())
     }
 
-    @Test
-    fun crashSafeAccountSwitchingBeforeStash() = runBlocking {
+    private suspend fun assertBothAccountsSurvive(point: String) {
         val db = ReminderDatabase.getDatabase(app)
         val now = System.currentTimeMillis()
-
-        db.reminderDao().insertReminder(
-            Reminder(title = "Item Alice", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_1")
-        )
+        val alice = Reminder(title = "Alice", description = "Local only", dateTimeMillis = now + 3600000L,
+            cloudId = "alice_1", imageUris = "content://test/alice")
+        val aliceLocal = alice.copy(title = "Alice unsynced", cloudId = "", dateTimeMillis = now + 7200000L)
+        val aliceNote = Note(title = "Alice note", content = "A", createdAtMillis = now, cloudId = "alice_note")
+        val bob = alice.copy(title = "Bob", cloudId = "bob_1", imageUris = "content://test/bob")
+        val bobNote = aliceNote.copy(title = "Bob note", content = "B", cloudId = "bob_note")
         AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
+        db.reminderDao().insertReminder(alice)
+        db.reminderDao().insertReminder(aliceLocal)
+        db.noteDao().insertNote(aliceNote)
+        AccountSwitchGuard.stashForeignBackupItems(app, "uid_bob", listOf(bob), listOf(bobNote))
 
-        AccountSwitchGuard.injectionFailurePoint = "BEFORE_STASH"
-        var failed = false
+        AccountSwitchGuard.injectionFailurePoint = point
         try {
             AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        } catch (e: Exception) {
-            failed = true
-            assertTrue(e.message!!.contains("BEFORE_STASH"))
+            fail("Expected failure at $point")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message.orEmpty().contains(point))
+        } finally {
+            AccountSwitchGuard.injectionFailurePoint = null
         }
-        assertTrue(failed)
 
-        AccountSwitchGuard.injectionFailurePoint = null
         AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+        assertEquals("uid_bob", AccountSwitchGuard.activeCloudUid(app))
+        assertEquals(listOf(bob), db.reminderDao().getAllRemindersDirectly().map { it.copy(id = 0) })
+        assertEquals(listOf(bobNote), db.noteDao().getAllNotesDirectly().map { it.copy(id = 0) })
+
+        AccountSwitchGuard.ensureAccountScope(app, "uid_alice")
+        assertEquals("uid_alice", AccountSwitchGuard.activeCloudUid(app))
+        assertEquals(setOf(alice, aliceLocal), db.reminderDao().getAllRemindersDirectly().map { it.copy(id = 0) }.toSet())
+        assertEquals(2, db.reminderDao().getAllRemindersDirectly().size)
+        assertEquals(listOf(aliceNote), db.noteDao().getAllNotesDirectly().map { it.copy(id = 0) })
+
+        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        assertEquals(listOf(bob), db.reminderDao().getAllRemindersDirectly().map { it.copy(id = 0) })
+        assertEquals(listOf(bobNote), db.noteDao().getAllNotesDirectly().map { it.copy(id = 0) })
+    }
+
+    @Test
+    fun crashSafeAccountSwitchingBeforeStash() = runBlocking {
+        assertBothAccountsSurvive("BEFORE_STASH")
     }
 
     @Test
     fun crashSafeAccountSwitchingAfterStashBeforeWipe() = runBlocking {
-        val db = ReminderDatabase.getDatabase(app)
-        val now = System.currentTimeMillis()
-
-        db.reminderDao().insertReminder(
-            Reminder(title = "Item Alice 2", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_2")
-        )
-        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
-
-        AccountSwitchGuard.injectionFailurePoint = "AFTER_STASH_BEFORE_WIPE"
-        var failed = false
-        try {
-            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        } catch (e: Exception) {
-            failed = true
-            assertTrue(e.message!!.contains("AFTER_STASH_BEFORE_WIPE"))
-        }
-        assertTrue(failed)
-
-        AccountSwitchGuard.injectionFailurePoint = null
-        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+        assertBothAccountsSurvive("AFTER_STASH_BEFORE_WIPE")
     }
 
     @Test
     fun crashSafeAccountSwitchingAfterWipeBeforeRestore() = runBlocking {
-        val db = ReminderDatabase.getDatabase(app)
-        val now = System.currentTimeMillis()
-
-        db.reminderDao().insertReminder(
-            Reminder(title = "Item Alice 3", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_3")
-        )
-        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
-
-        AccountSwitchGuard.injectionFailurePoint = "AFTER_WIPE_BEFORE_RESTORE"
-        var failed = false
-        try {
-            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        } catch (e: Exception) {
-            failed = true
-            assertTrue(e.message!!.contains("AFTER_WIPE_BEFORE_RESTORE"))
-        }
-        assertTrue(failed)
-
-        AccountSwitchGuard.injectionFailurePoint = null
-        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+        assertBothAccountsSurvive("AFTER_WIPE_BEFORE_RESTORE")
     }
 
     @Test
     fun crashSafeAccountSwitchingAfterRestoreBeforeCommit() = runBlocking {
-        val db = ReminderDatabase.getDatabase(app)
-        val now = System.currentTimeMillis()
-
-        db.reminderDao().insertReminder(
-            Reminder(title = "Item Alice 4", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_4")
-        )
-        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
-
-        AccountSwitchGuard.injectionFailurePoint = "AFTER_RESTORE_BEFORE_COMMIT"
-        var failed = false
-        try {
-            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        } catch (e: Exception) {
-            failed = true
-            assertTrue(e.message!!.contains("AFTER_RESTORE_BEFORE_COMMIT"))
-        }
-        assertTrue(failed)
-
-        AccountSwitchGuard.injectionFailurePoint = null
-        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+        assertBothAccountsSurvive("AFTER_RESTORE_BEFORE_COMMIT")
     }
 
     @Test

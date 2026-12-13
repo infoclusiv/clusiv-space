@@ -1286,12 +1286,18 @@ class ReminderViewModel @JvmOverloads constructor(
                     viewModelScope.launch(Dispatchers.IO) {
                         for (scheduledReminder in scheduledReminders) {
                             if (scheduledReminder.cloudId.isNotBlank() && scheduledReminder.cloudId !in protectedIds) {
-                                cloudRepository?.createReminder(currentUserId!!, scheduledReminder, scheduledReminder.cloudId)
+                                cloudRepository?.createReminderIfAbsent(currentUserId!!, scheduledReminder, scheduledReminder.cloudId)
+                                    ?.onFailure { error ->
+                                        _uiMessages.emit("Restauración en nube pendiente o en conflicto: ${error.localizedMessage}")
+                                    }
                             }
                         }
                         for (note in uploadedNotes) {
                             if (note.cloudId.isNotBlank()) {
-                                cloudRepository?.createNote(currentUserId!!, note, note.cloudId)
+                                cloudRepository?.createNoteIfAbsent(currentUserId!!, note, note.cloudId)
+                                    ?.onFailure { error ->
+                                        _uiMessages.emit("Restauración de nota pendiente o en conflicto: ${error.localizedMessage}")
+                                    }
                             }
                         }
                     }

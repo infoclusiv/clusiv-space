@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import android.util.AtomicFile
 import androidx.room.withTransaction
 import com.example.data.database.ReminderDatabase
 import com.example.data.model.Note
@@ -53,7 +54,7 @@ object AccountSwitchGuard {
         } else {
             editor.putString(KEY_ACTIVE_UID, uid)
         }
-        editor.commit() // Durable synchronous commit
+        check(editor.commit()) { "No se pudo guardar el propietario local." }
     }
 
     fun seedDoneKey(uid: String?): String =
@@ -70,24 +71,21 @@ object AccountSwitchGuard {
             put("timestamp", System.currentTimeMillis())
         }
         val file = journalFile(context)
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        tmp.writeText(obj.toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(obj.toString())
-            tmp.delete()
-        }
+        writeAtomic(file, obj.toString())
     }
 
     private fun readJournal(context: Context): Triple<TransitionState, String, String?>? {
         val file = journalFile(context)
-        if (!file.exists()) return null
+        if (!file.exists() && !File(file.path + ".bak").exists()) return null
         return runCatching {
-            val text = file.readText()
+            val text = AtomicFile(file).readFully().toString(Charsets.UTF_8)
             if (text.isBlank()) throw IllegalStateException("Empty transition journal")
             val obj = JSONObject(text)
-            val state = TransitionState.valueOf(obj.optString("state", "IDLE"))
-            val targetUid = obj.optString("targetUid", "")
-            val previousUid = obj.optString("previousUid", "").takeIf { it.isNotBlank() }
+            val state = TransitionState.valueOf(obj.getString("state"))
+            val targetUid = obj.getString("targetUid")
+            val previousUid = obj.getString("previousUid").takeIf { it.isNotBlank() }
+            check(state != TransitionState.IDLE && targetUid.isNotBlank() &&
+                previousUid != null && previousUid != targetUid) { "Invalid transition journal" }
             Triple(state, targetUid, previousUid)
         }.getOrElse {
             throw CorruptStashException("Corrupted transition journal: ${it.localizedMessage}")
@@ -95,7 +93,9 @@ object AccountSwitchGuard {
     }
 
     private fun clearJournal(context: Context) {
-        journalFile(context).delete()
+        val file = journalFile(context)
+        AtomicFile(file).delete()
+        check(!file.exists() && !File(file.path + ".bak").exists()) { "No se pudo limpiar el diario." }
     }
 
     suspend fun ensureAccountScope(context: Context, newUid: String): Boolean {
@@ -114,65 +114,41 @@ object AccountSwitchGuard {
                 val noteDao = db.noteDao()
                 val transferDao = db.occurrenceTransferDao()
 
-                // 1. State-specific recovery guaranteeing account isolation for interrupted transitions
+                // Recovery never destroys the previous workspace unless its durable stash exists.
                 val journal = readJournal(app)
-                if (journal != null && journal.first != TransitionState.IDLE && journal.first != TransitionState.COMMITTED) {
-                    val targetUid = journal.second
-                    when (journal.first) {
-                        TransitionState.STASHING_PREVIOUS -> {
-                            // Interrupted before stash was committed. Wipe db to prevent mixing records, clear journal.
-                            db.withTransaction {
-                                reminderDao.getAllRemindersDirectly().forEach { reminderDao.deleteReminder(it) }
-                                noteDao.getAllNotesDirectly().forEach { noteDao.deleteNote(it) }
-                            }
-                            clearJournal(app)
+                if (journal != null) {
+                    val (state, targetUid, previousUid) = journal
+                    val activeUid = prefs.getString(KEY_ACTIVE_UID, null)
+                    check(previousUid != null) { "Transición sin propietario previo." }
+                    check(activeUid == previousUid || activeUid == targetUid) {
+                        "Propietario ambiguo; recuperación detenida."
+                    }
+                    val incomingFile = stashFile(app, targetUid)
+                    if (activeUid == targetUid) {
+                        // The ownership commit follows the Room commit. Never replay over a committed DB.
+                        AtomicFile(incomingFile).delete()
+                        clearJournal(app)
+                    } else if (state == TransitionState.STASHING_PREVIOUS) {
+                        // The DB is still the previous account. Retry from the beginning without wiping.
+                        clearJournal(app)
+                    } else {
+                        check(state != TransitionState.COMMITTED) { "Diario y propietario inconsistentes." }
+                        readStashStrict(stashFile(app, previousUid), previousUid)
+                        val incoming = if (hasStash(incomingFile)) readStashStrict(incomingFile, targetUid)
+                            else StashPayload(emptyList(), emptyList())
+                        // Replace, never merge: the interrupted Room transaction may or may not have committed.
+                        db.withTransaction {
+                            cancelledReminders = reminderDao.getAllRemindersDirectly()
+                            cancelledReminders.forEach { reminderDao.deleteReminder(it) }
+                            noteDao.getAllNotesDirectly().forEach { noteDao.deleteNote(it) }
+                            restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, incoming)
                         }
-                        TransitionState.STASH_COMMITTED -> {
-                            // Previous stash committed, wipe hasn't happened. Wipe db and restore target stash.
-                            db.withTransaction {
-                                reminderDao.getAllRemindersDirectly().forEach { reminderDao.deleteReminder(it) }
-                                noteDao.getAllNotesDirectly().forEach { noteDao.deleteNote(it) }
-                                val sFile = stashFile(app, targetUid)
-                                if (sFile.exists()) {
-                                    val stash = readStashStrict(sFile, targetUid)
-                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
-                                    sFile.delete()
-                                }
-                            }
-                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
-                            clearJournal(app)
-                            switchedOrRestored = true
+                        check(prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()) {
+                            "No se pudo confirmar el propietario restaurado."
                         }
-                        TransitionState.WIPING_CURRENT -> {
-                            // DB is wiped, restore target stash.
-                            db.withTransaction {
-                                val sFile = stashFile(app, targetUid)
-                                if (sFile.exists()) {
-                                    val stash = readStashStrict(sFile, targetUid)
-                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
-                                    sFile.delete()
-                                }
-                            }
-                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
-                            clearJournal(app)
-                            switchedOrRestored = true
-                        }
-                        TransitionState.RESTORING_INCOMING -> {
-                            db.withTransaction {
-                                val sFile = stashFile(app, targetUid)
-                                if (sFile.exists()) {
-                                    val stash = readStashStrict(sFile, targetUid)
-                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
-                                    sFile.delete()
-                                }
-                            }
-                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
-                            clearJournal(app)
-                            switchedOrRestored = true
-                        }
-                        else -> {
-                            clearJournal(app)
-                        }
+                        AtomicFile(incomingFile).delete()
+                        clearJournal(app)
+                        switchedOrRestored = true
                     }
                 }
 
@@ -197,10 +173,10 @@ object AccountSwitchGuard {
                     if (recordedActiveUid == null && hasSeedV1 && !prefs.contains(seedDoneKey(newUid))) {
                         editor.putBoolean(seedDoneKey(newUid), true)
                     }
-                    editor.commit()
+                    check(editor.commit()) { "No se pudo confirmar el propietario local." }
 
                     val stashF = stashFile(app, newUid)
-                    if (stashF.exists()) {
+                    if (hasStash(stashF)) {
                         val stash = readStashStrict(stashF, newUid)
                         if (stash.reminders.isNotEmpty() || stash.notes.isNotEmpty()) {
                             restoredReminders = db.withTransaction {
@@ -208,7 +184,7 @@ object AccountSwitchGuard {
                             }
                             switchedOrRestored = restoredReminders.isNotEmpty() || stash.notes.isNotEmpty()
                         }
-                        stashF.delete()
+                        AtomicFile(stashF).delete()
                     }
                     return@withLock
                 }
@@ -218,7 +194,7 @@ object AccountSwitchGuard {
                 writeJournal(app, TransitionState.STASHING_PREVIOUS, newUid, previousUid)
 
                 val newStashFile = stashFile(app, newUid)
-                val incomingStash = if (newStashFile.exists()) readStashStrict(newStashFile, newUid) else StashPayload(emptyList(), emptyList())
+                val incomingStash = if (hasStash(newStashFile)) readStashStrict(newStashFile, newUid) else StashPayload(emptyList(), emptyList())
 
                 if (injectionFailurePoint == "BEFORE_STASH") {
                     throw IllegalStateException("Failure injection: BEFORE_STASH")
@@ -229,9 +205,9 @@ object AccountSwitchGuard {
                     val currentNotes = noteDao.getAllNotesDirectly()
                     cancelledReminders = currentReminders
 
-                    if (currentReminders.isNotEmpty() || currentNotes.isNotEmpty()) {
+                    run {
                         val prevFile = stashFile(app, previousUid)
-                        val existingPrev = if (prevFile.exists()) readStashStrict(prevFile, previousUid) else StashPayload(emptyList(), emptyList())
+                        val existingPrev = if (hasStash(prevFile)) readStashStrict(prevFile, previousUid) else StashPayload(emptyList(), emptyList())
                         val mergedPrev = StashPayload(
                             reminders = mergeReminders(existingPrev.reminders, currentReminders),
                             notes = mergeNotes(existingPrev.notes, currentNotes)
@@ -280,11 +256,11 @@ object AccountSwitchGuard {
                     throw IllegalStateException("Failure injection: AFTER_RESTORE_BEFORE_COMMIT")
                 }
 
-                if (newStashFile.exists()) {
-                    newStashFile.delete()
+                check(prefs.edit().putString(KEY_ACTIVE_UID, newUid).commit()) {
+                    "No se pudo confirmar el nuevo propietario."
                 }
-                prefs.edit().putString(KEY_ACTIVE_UID, newUid).commit()
                 writeJournal(app, TransitionState.COMMITTED, newUid, previousUid)
+                AtomicFile(newStashFile).delete()
                 clearJournal(app)
                 switchedOrRestored = true
             }
@@ -317,7 +293,7 @@ object AccountSwitchGuard {
         val app = context.applicationContext
         mutex.withLock {
             val file = stashFile(app, ownerId)
-            val existing = if (file.exists()) readStashStrict(file, ownerId) else StashPayload(emptyList(), emptyList())
+            val existing = if (hasStash(file)) readStashStrict(file, ownerId) else StashPayload(emptyList(), emptyList())
             val merged = StashPayload(
                 reminders = mergeReminders(existing.reminders, reminders),
                 notes = mergeNotes(existing.notes, notes)
@@ -428,19 +404,37 @@ object AccountSwitchGuard {
                 }
             })
         }
-        val tmpFile = File(file.parentFile, "${file.name}.tmp")
-        tmpFile.writeText(root.toString())
-        if (!tmpFile.renameTo(file)) {
-            file.writeText(root.toString())
-            tmpFile.delete()
+        writeAtomic(file, root.toString())
+    }
+
+    private fun hasStash(file: File): Boolean =
+        file.exists() || File(file.path + ".bak").exists()
+
+    private fun writeAtomic(file: File, content: String) {
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(content.toByteArray(Charsets.UTF_8))
+            stream.fd.sync()
+            atomic.finishWrite(stream)
+            check(atomic.readFully().toString(Charsets.UTF_8) == content) {
+                "No se pudo verificar la escritura de ${file.name}"
+            }
+        } catch (e: Exception) {
+            atomic.failWrite(stream)
+            throw e
         }
     }
 
     fun readStashStrict(file: File, expectedOwnerId: String? = null): StashPayload {
-        if (!file.exists()) {
+        if (!hasStash(file)) {
             throw CorruptStashException("Stash file does not exist: ${file.name}")
         }
-        val text = file.readText()
+        val text = try {
+            AtomicFile(file).readFully().toString(Charsets.UTF_8)
+        } catch (e: Exception) {
+            throw CorruptStashException("No se pudo leer ${file.name}: ${e.localizedMessage}")
+        }
         if (text.isBlank()) {
             throw CorruptStashException("Stash file is empty: ${file.name}")
         }
@@ -450,7 +444,7 @@ object AccountSwitchGuard {
             throw CorruptStashException("Corrupted stash JSON: ${e.localizedMessage}")
         }
         val ownerId = root.optString("ownerId", "").trim()
-        if (expectedOwnerId != null && ownerId.isNotBlank() && ownerId != expectedOwnerId) {
+        if (ownerId.isBlank() || (expectedOwnerId != null && ownerId != expectedOwnerId)) {
             throw CorruptStashException("Stash owner ID mismatch: expected $expectedOwnerId, found $ownerId")
         }
         if (!root.has("reminders") || !root.has("notes")) {

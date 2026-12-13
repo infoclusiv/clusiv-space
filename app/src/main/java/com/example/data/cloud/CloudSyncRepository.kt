@@ -356,6 +356,65 @@ class CloudSyncRepository(
         }
     }
 
+    suspend fun createReminderIfAbsent(userId: String, reminder: Reminder, cloudId: String): Result<String> {
+        val targetId = cloudId.takeIf { VALID_ID_REGEX.matches(it) } ?: generateValidId()
+        var docPath = "users/$userId/reminders/$targetId"
+        return try {
+            val uid = requireUserId(userId)
+            val docRef = remindersCollection(uid).document(targetId)
+            docPath = docRef.path
+            val snapshot = docRef.get().await()
+            if (snapshot.exists()) {
+                val existingMap = snapshot.data ?: emptyMap<String, Any>()
+                val existingTitle = existingMap["title"] as? String ?: ""
+                val existingDateTime = (existingMap["dateTimeMillis"] as? Number)?.toLong() ?: 0L
+                val existingCompleted = existingMap["completed"] as? Boolean ?: false
+                if (existingTitle == reminder.title && existingDateTime == reminder.dateTimeMillis && existingCompleted == reminder.isCompleted) {
+                    Result.success(targetId)
+                } else {
+                    Result.failure(IllegalStateException("Conflict: remote reminder $targetId already exists with different data"))
+                }
+            } else {
+                docRef.set(CloudReminder.toCreateMap(uid, reminder)).await()
+                Result.success(targetId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createNoteIfAbsent(userId: String, note: Note, cloudId: String): Result<String> {
+        val targetId = cloudId.takeIf { VALID_ID_REGEX.matches(it) } ?: generateValidId()
+        var docPath = "users/$userId/notes/$targetId"
+        return try {
+            val uid = requireUserId(userId)
+            val docRef = notesCollection(uid).document(targetId)
+            docPath = docRef.path
+            val snapshot = docRef.get().await()
+            if (snapshot.exists()) {
+                val existingMap = snapshot.data ?: emptyMap<String, Any>()
+                val existingTitle = existingMap["title"] as? String ?: ""
+                val existingContent = existingMap["content"] as? String ?: ""
+                if (existingTitle == note.title && existingContent == note.content) {
+                    Result.success(targetId)
+                } else {
+                    Result.failure(IllegalStateException("Conflict: remote note $targetId already exists with different data"))
+                }
+            } else {
+                docRef.set(CloudNote.toCreateMap(uid, note)).await()
+                Result.success(targetId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         private val VALID_ID_REGEX = Regex("^[a-zA-Z0-9_\\-]+$")
 

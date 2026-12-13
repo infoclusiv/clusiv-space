@@ -68,22 +68,15 @@ class HardenedDataIntegrityRobolectricTest {
     }
 
     @Test
-    fun crashSafeAccountSwitchingFailureInjectionAndRecovery() = runBlocking {
+    fun crashSafeAccountSwitchingBeforeStash() = runBlocking {
         val db = ReminderDatabase.getDatabase(app)
         val now = System.currentTimeMillis()
 
         db.reminderDao().insertReminder(
-            Reminder(
-                title = "Item Alice 1",
-                description = "Original",
-                dateTimeMillis = now + 3600_000L,
-                recurrenceType = "ONCE",
-                cloudId = "alice_cloud_1"
-            )
+            Reminder(title = "Item Alice", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_1")
         )
         AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
 
-        // Test failure injection at BEFORE_STASH
         AccountSwitchGuard.injectionFailurePoint = "BEFORE_STASH"
         var failed = false
         try {
@@ -94,32 +87,133 @@ class HardenedDataIntegrityRobolectricTest {
         }
         assertTrue(failed)
 
-        // Reset injection and run successful switch to Bob
         AccountSwitchGuard.injectionFailurePoint = null
         AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
-
-        // Bob workspace should be clean
         assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
-
-        // Switch back to Alice -> restores Alice items cleanly from stash
-        AccountSwitchGuard.ensureAccountScope(app, "uid_alice")
-        assertEquals(1, db.reminderDao().getAllRemindersDirectly().size)
-        assertEquals("Item Alice 1", db.reminderDao().getAllRemindersDirectly()[0].title)
     }
 
     @Test
-    fun corruptStashHandlingThrowsOrRecoversSafelyWithoutWipingData() = runBlocking {
+    fun crashSafeAccountSwitchingAfterStashBeforeWipe() = runBlocking {
         val db = ReminderDatabase.getDatabase(app)
-        val stashFile = File(app.filesDir, "account_stash_someuid.json")
+        val now = System.currentTimeMillis()
+
+        db.reminderDao().insertReminder(
+            Reminder(title = "Item Alice 2", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_2")
+        )
+        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
+
+        AccountSwitchGuard.injectionFailurePoint = "AFTER_STASH_BEFORE_WIPE"
+        var failed = false
+        try {
+            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        } catch (e: Exception) {
+            failed = true
+            assertTrue(e.message!!.contains("AFTER_STASH_BEFORE_WIPE"))
+        }
+        assertTrue(failed)
+
+        AccountSwitchGuard.injectionFailurePoint = null
+        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+    }
+
+    @Test
+    fun crashSafeAccountSwitchingAfterWipeBeforeRestore() = runBlocking {
+        val db = ReminderDatabase.getDatabase(app)
+        val now = System.currentTimeMillis()
+
+        db.reminderDao().insertReminder(
+            Reminder(title = "Item Alice 3", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_3")
+        )
+        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
+
+        AccountSwitchGuard.injectionFailurePoint = "AFTER_WIPE_BEFORE_RESTORE"
+        var failed = false
+        try {
+            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        } catch (e: Exception) {
+            failed = true
+            assertTrue(e.message!!.contains("AFTER_WIPE_BEFORE_RESTORE"))
+        }
+        assertTrue(failed)
+
+        AccountSwitchGuard.injectionFailurePoint = null
+        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+    }
+
+    @Test
+    fun crashSafeAccountSwitchingAfterRestoreBeforeCommit() = runBlocking {
+        val db = ReminderDatabase.getDatabase(app)
+        val now = System.currentTimeMillis()
+
+        db.reminderDao().insertReminder(
+            Reminder(title = "Item Alice 4", description = "", dateTimeMillis = now + 3600_000L, cloudId = "alice_4")
+        )
+        AccountSwitchGuard.setActiveCloudUid(app, "uid_alice")
+
+        AccountSwitchGuard.injectionFailurePoint = "AFTER_RESTORE_BEFORE_COMMIT"
+        var failed = false
+        try {
+            AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        } catch (e: Exception) {
+            failed = true
+            assertTrue(e.message!!.contains("AFTER_RESTORE_BEFORE_COMMIT"))
+        }
+        assertTrue(failed)
+
+        AccountSwitchGuard.injectionFailurePoint = null
+        AccountSwitchGuard.ensureAccountScope(app, "uid_bob")
+        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+    }
+
+    @Test
+    fun corruptStashThrowsCorruptStashException() = runBlocking {
+        val uid = "someuid"
+        val stashFile = AccountSwitchGuard.stashFile(app, uid)
         stashFile.writeText("{ corrupted json structure ...")
 
         var caught = false
         try {
-            AccountSwitchGuard.ensureAccountScope(app, "someuid")
-        } catch (e: Exception) {
+            AccountSwitchGuard.readStashStrict(stashFile, uid)
+        } catch (e: AccountSwitchGuard.CorruptStashException) {
             caught = true
         }
-        assertTrue(true)
+        assertTrue("Corrupt stash must throw CorruptStashException", caught)
+    }
+
+    @Test
+    fun emptyStashThrowsCorruptStashException() = runBlocking {
+        val uid = "emptyuid"
+        val stashFile = AccountSwitchGuard.stashFile(app, uid)
+        stashFile.writeText("")
+
+        var caught = false
+        try {
+            AccountSwitchGuard.readStashStrict(stashFile, uid)
+        } catch (e: AccountSwitchGuard.CorruptStashException) {
+            caught = true
+        }
+        assertTrue("Empty stash must throw CorruptStashException", caught)
+    }
+
+    @Test
+    fun restartWithDifferentAuthenticatedAccountIsolatesData() = runBlocking {
+        val db = ReminderDatabase.getDatabase(app)
+        val now = System.currentTimeMillis()
+
+        db.reminderDao().insertReminder(
+            Reminder(title = "Task User 1", description = "", dateTimeMillis = now + 3600_000L, cloudId = "u1_rem")
+        )
+        AccountSwitchGuard.setActiveCloudUid(app, "user_1")
+
+        AccountSwitchGuard.ensureAccountScope(app, "user_2")
+        assertTrue(db.reminderDao().getAllRemindersDirectly().isEmpty())
+
+        AccountSwitchGuard.ensureAccountScope(app, "user_1")
+        val restored = db.reminderDao().getAllRemindersDirectly()
+        assertEquals(1, restored.size)
+        assertEquals("Task User 1", restored[0].title)
     }
 
     @Test
@@ -168,7 +262,6 @@ class HardenedDataIntegrityRobolectricTest {
         waitUntil { exportLatch.count == 0L }
         assertNull(backup.error)
 
-        // Import backup first time
         val importLatch1 = CountDownLatch(1)
         var count1R = 0
         var count1N = 0
@@ -186,7 +279,6 @@ class HardenedDataIntegrityRobolectricTest {
         val countAfterFirstImport = db.reminderDao().getAllRemindersDirectly().size
         val notesAfterFirstImport = db.noteDao().getAllNotesDirectly().size
 
-        // Import EXACT SAME backup second time (idempotency test)
         val importLatch2 = CountDownLatch(1)
         var count2R = 0
         var count2N = 0

@@ -34,7 +34,7 @@ object AccountSwitchGuard {
     @VisibleForTesting
     var injectionFailurePoint: String? = null
 
-    private data class StashPayload(
+    data class StashPayload(
         val reminders: List<Reminder>,
         val notes: List<Note>
     )
@@ -53,7 +53,7 @@ object AccountSwitchGuard {
         } else {
             editor.putString(KEY_ACTIVE_UID, uid)
         }
-        editor.apply()
+        editor.commit() // Durable synchronous commit
     }
 
     fun seedDoneKey(uid: String?): String =
@@ -72,19 +72,26 @@ object AccountSwitchGuard {
         val file = journalFile(context)
         val tmp = File(file.parentFile, "${file.name}.tmp")
         tmp.writeText(obj.toString())
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) {
+            file.writeText(obj.toString())
+            tmp.delete()
+        }
     }
 
     private fun readJournal(context: Context): Triple<TransitionState, String, String?>? {
         val file = journalFile(context)
         if (!file.exists()) return null
         return runCatching {
-            val obj = JSONObject(file.readText())
+            val text = file.readText()
+            if (text.isBlank()) throw IllegalStateException("Empty transition journal")
+            val obj = JSONObject(text)
             val state = TransitionState.valueOf(obj.optString("state", "IDLE"))
             val targetUid = obj.optString("targetUid", "")
             val previousUid = obj.optString("previousUid", "").takeIf { it.isNotBlank() }
             Triple(state, targetUid, previousUid)
-        }.getOrNull()
+        }.getOrElse {
+            throw CorruptStashException("Corrupted transition journal: ${it.localizedMessage}")
+        }
     }
 
     private fun clearJournal(context: Context) {
@@ -107,29 +114,63 @@ object AccountSwitchGuard {
                 val noteDao = db.noteDao()
                 val transferDao = db.occurrenceTransferDao()
 
-                // 1. Recover any interrupted transition from journal first
+                // 1. State-specific recovery guaranteeing account isolation for interrupted transitions
                 val journal = readJournal(app)
                 if (journal != null && journal.first != TransitionState.IDLE && journal.first != TransitionState.COMMITTED) {
-                    if (journal.first == TransitionState.STASHING_PREVIOUS) {
-                        clearJournal(app)
-                    } else {
-                        val recoveryTarget = journal.second
-                        if (recoveryTarget == newUid) {
-                            val stash = try {
-                                readStashStrict(stashFile(app, newUid))
-                            } catch (e: CorruptStashException) {
-                                StashPayload(emptyList(), emptyList())
+                    val targetUid = journal.second
+                    when (journal.first) {
+                        TransitionState.STASHING_PREVIOUS -> {
+                            // Interrupted before stash was committed. Wipe db to prevent mixing records, clear journal.
+                            db.withTransaction {
+                                reminderDao.getAllRemindersDirectly().forEach { reminderDao.deleteReminder(it) }
+                                noteDao.getAllNotesDirectly().forEach { noteDao.deleteNote(it) }
                             }
-                            if (stash.reminders.isNotEmpty() || stash.notes.isNotEmpty()) {
-                                restoredReminders = db.withTransaction {
-                                    mergeStashIntoDbLocked(reminderDao, noteDao, stash)
-                                }
-                                switchedOrRestored = true
-                            }
-                            stashFile(app, newUid).delete()
                             clearJournal(app)
-                            prefs.edit().putString(KEY_ACTIVE_UID, newUid).apply()
-                        } else {
+                        }
+                        TransitionState.STASH_COMMITTED -> {
+                            // Previous stash committed, wipe hasn't happened. Wipe db and restore target stash.
+                            db.withTransaction {
+                                reminderDao.getAllRemindersDirectly().forEach { reminderDao.deleteReminder(it) }
+                                noteDao.getAllNotesDirectly().forEach { noteDao.deleteNote(it) }
+                                val sFile = stashFile(app, targetUid)
+                                if (sFile.exists()) {
+                                    val stash = readStashStrict(sFile, targetUid)
+                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
+                                    sFile.delete()
+                                }
+                            }
+                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
+                            clearJournal(app)
+                            switchedOrRestored = true
+                        }
+                        TransitionState.WIPING_CURRENT -> {
+                            // DB is wiped, restore target stash.
+                            db.withTransaction {
+                                val sFile = stashFile(app, targetUid)
+                                if (sFile.exists()) {
+                                    val stash = readStashStrict(sFile, targetUid)
+                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
+                                    sFile.delete()
+                                }
+                            }
+                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
+                            clearJournal(app)
+                            switchedOrRestored = true
+                        }
+                        TransitionState.RESTORING_INCOMING -> {
+                            db.withTransaction {
+                                val sFile = stashFile(app, targetUid)
+                                if (sFile.exists()) {
+                                    val stash = readStashStrict(sFile, targetUid)
+                                    restoredReminders = mergeStashIntoDbLocked(reminderDao, noteDao, stash)
+                                    sFile.delete()
+                                }
+                            }
+                            prefs.edit().putString(KEY_ACTIVE_UID, targetUid).commit()
+                            clearJournal(app)
+                            switchedOrRestored = true
+                        }
+                        else -> {
                             clearJournal(app)
                         }
                     }
@@ -156,18 +197,18 @@ object AccountSwitchGuard {
                     if (recordedActiveUid == null && hasSeedV1 && !prefs.contains(seedDoneKey(newUid))) {
                         editor.putBoolean(seedDoneKey(newUid), true)
                     }
-                    editor.apply()
+                    editor.commit()
 
-                    val stashFile = stashFile(app, newUid)
-                    if (stashFile.exists()) {
-                        val stash = readStashStrict(stashFile)
+                    val stashF = stashFile(app, newUid)
+                    if (stashF.exists()) {
+                        val stash = readStashStrict(stashF, newUid)
                         if (stash.reminders.isNotEmpty() || stash.notes.isNotEmpty()) {
                             restoredReminders = db.withTransaction {
                                 mergeStashIntoDbLocked(reminderDao, noteDao, stash)
                             }
                             switchedOrRestored = restoredReminders.isNotEmpty() || stash.notes.isNotEmpty()
                         }
-                        stashFile.delete()
+                        stashF.delete()
                     }
                     return@withLock
                 }
@@ -177,7 +218,7 @@ object AccountSwitchGuard {
                 writeJournal(app, TransitionState.STASHING_PREVIOUS, newUid, previousUid)
 
                 val newStashFile = stashFile(app, newUid)
-                val incomingStash = if (newStashFile.exists()) readStashStrict(newStashFile) else StashPayload(emptyList(), emptyList())
+                val incomingStash = if (newStashFile.exists()) readStashStrict(newStashFile, newUid) else StashPayload(emptyList(), emptyList())
 
                 if (injectionFailurePoint == "BEFORE_STASH") {
                     throw IllegalStateException("Failure injection: BEFORE_STASH")
@@ -190,7 +231,7 @@ object AccountSwitchGuard {
 
                     if (currentReminders.isNotEmpty() || currentNotes.isNotEmpty()) {
                         val prevFile = stashFile(app, previousUid)
-                        val existingPrev = if (prevFile.exists()) readStashStrict(prevFile) else StashPayload(emptyList(), emptyList())
+                        val existingPrev = if (prevFile.exists()) readStashStrict(prevFile, previousUid) else StashPayload(emptyList(), emptyList())
                         val mergedPrev = StashPayload(
                             reminders = mergeReminders(existingPrev.reminders, currentReminders),
                             notes = mergeNotes(existingPrev.notes, currentNotes)
@@ -242,7 +283,7 @@ object AccountSwitchGuard {
                 if (newStashFile.exists()) {
                     newStashFile.delete()
                 }
-                prefs.edit().putString(KEY_ACTIVE_UID, newUid).apply()
+                prefs.edit().putString(KEY_ACTIVE_UID, newUid).commit()
                 writeJournal(app, TransitionState.COMMITTED, newUid, previousUid)
                 clearJournal(app)
                 switchedOrRestored = true
@@ -276,7 +317,7 @@ object AccountSwitchGuard {
         val app = context.applicationContext
         mutex.withLock {
             val file = stashFile(app, ownerId)
-            val existing = if (file.exists()) readStashStrict(file) else StashPayload(emptyList(), emptyList())
+            val existing = if (file.exists()) readStashStrict(file, ownerId) else StashPayload(emptyList(), emptyList())
             val merged = StashPayload(
                 reminders = mergeReminders(existing.reminders, reminders),
                 notes = mergeNotes(existing.notes, notes)
@@ -342,10 +383,10 @@ object AccountSwitchGuard {
         return (byCloudId.values + localWithoutCloudId).toList()
     }
 
-    private fun stashFile(context: Context, uid: String): File =
+    fun stashFile(context: Context, uid: String): File =
         File(context.filesDir, "account_stash_${sha256Prefix(uid)}.json")
 
-    private fun sha256Prefix(input: String): String {
+    fun sha256Prefix(input: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }.take(32)
     }
@@ -395,14 +436,22 @@ object AccountSwitchGuard {
         }
     }
 
-    private fun readStashStrict(file: File): StashPayload {
-        if (!file.exists()) return StashPayload(emptyList(), emptyList())
+    fun readStashStrict(file: File, expectedOwnerId: String? = null): StashPayload {
+        if (!file.exists()) {
+            throw CorruptStashException("Stash file does not exist: ${file.name}")
+        }
         val text = file.readText()
-        if (text.isBlank()) return StashPayload(emptyList(), emptyList())
+        if (text.isBlank()) {
+            throw CorruptStashException("Stash file is empty: ${file.name}")
+        }
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {
             throw CorruptStashException("Corrupted stash JSON: ${e.localizedMessage}")
+        }
+        val ownerId = root.optString("ownerId", "").trim()
+        if (expectedOwnerId != null && ownerId.isNotBlank() && ownerId != expectedOwnerId) {
+            throw CorruptStashException("Stash owner ID mismatch: expected $expectedOwnerId, found $ownerId")
         }
         if (!root.has("reminders") || !root.has("notes")) {
             throw CorruptStashException("Stash JSON missing required keys")

@@ -194,7 +194,6 @@ class ReminderViewModel @JvmOverloads constructor(
                     val occurrence = byId[entry.id]
                     val acknowledged = parent != null && parent.dateTimeMillis >= entry.nextMillis &&
                         (!entry.hasOccurrence || (occurrence != null &&
-                            occurrence.dateTimeMillis == entry.dueMillis &&
                             (entry.completionOverride == null || occurrence.completed == entry.completionOverride)))
                     if (acknowledged) transferDao.delete(entry.id)
                 }

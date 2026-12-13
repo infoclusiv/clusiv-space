@@ -20,13 +20,19 @@ class OccurrenceSyncWorker(context: Context, params: WorkerParameters) : Corouti
         for (candidate in pending) {
             if (candidate.seriesCloudId in blockedSeries) continue
             try {
-                RecurringOccurrenceCoordinator.mutex.withLock {
-                    val item = db.occurrenceTransferDao().get(candidate.id) ?: return@withLock
-                    if (item.published) return@withLock
+                // Never hold the alarm/Room mutex during network I/O.
+                val snapshot = RecurringOccurrenceCoordinator.mutex.withLock {
+                    val item = db.occurrenceTransferDao().get(candidate.id) ?: return@withLock null
+                    if (item.published) return@withLock null
                     check(RecurringOccurrenceCoordinator.uid(applicationContext) == item.ownerId)
-                    val occurrence = if (item.hasOccurrence) db.reminderDao().getReminderByCloudId(item.id) else null
-                    CloudSyncRepository(applicationContext).publishOccurrence(item, occurrence)
-                    db.occurrenceTransferDao().markPublished(item.id)
+                    item to if (item.hasOccurrence) db.reminderDao().getReminderByCloudId(item.id) else null
+                } ?: continue
+                CloudSyncRepository(applicationContext).publishOccurrence(snapshot.first, snapshot.second)
+                RecurringOccurrenceCoordinator.mutex.withLock {
+                    // A user may have completed/reopened it while the transaction ran.
+                    // Keep it pending if the completion override changed.
+                    val latest = db.occurrenceTransferDao().get(candidate.id)
+                    if (latest == snapshot.first) db.occurrenceTransferDao().markPublished(candidate.id)
                 }
             } catch (e: CancellationException) {
                 throw e

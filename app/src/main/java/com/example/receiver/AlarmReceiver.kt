@@ -60,7 +60,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 val target = if (reminder.recurrenceType != "ONCE") {
                     val split = RecurringOccurrenceCoordinator.split(app, id, expectedDue)
                     if (split == null) {
-                        AlarmScheduler.schedule(app, reminder, allowCatchUp = true)
+                        val latest = dao.getReminderById(id)
+                        if (latest != null && !latest.isCompleted &&
+                            latest.recurrenceType != "ONCE") {
+                            AlarmScheduler.schedule(app, latest, allowCatchUp = true)
+                        }
                         return@launch
                     }
                     split.occurrence ?: return@launch

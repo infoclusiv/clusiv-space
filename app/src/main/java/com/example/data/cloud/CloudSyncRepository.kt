@@ -204,8 +204,7 @@ class CloudSyncRepository(
             check(parent.exists()) { "Series was removed; transfer retained locally" }
             val parentDue = parent.getLong("dateTimeMillis") ?: error("Series due missing")
             if (existing?.exists() == true) {
-                check(existing.getLong("dateTimeMillis") == entry.dueMillis &&
-                    existing.getString("recurrenceType") == "ONCE") { "Occurrence identity conflict" }
+                check(existing.getString("recurrenceType") == "ONCE") { "Occurrence identity conflict" }
             }
             if (parentDue == entry.dueMillis) {
                 check(parent.getBoolean("completed") == false &&

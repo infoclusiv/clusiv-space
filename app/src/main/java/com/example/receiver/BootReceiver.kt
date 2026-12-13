@@ -55,16 +55,13 @@ class BootReceiver : BroadcastReceiver() {
                     // Retain the stored due occurrence even after a reboot; catch up at most
                     // 100 per pass. The scheduler continues catch-up if more remain.
                     var latest: com.example.data.model.Reminder? = null
-                    repeat(100) {
-                        if (current.dateTimeMillis <= now) {
-                            val split = com.example.util.RecurringOccurrenceCoordinator.split(
-                                context, current.id, current.dateTimeMillis
-                            )
-                            if (split != null) {
-                                if (split.occurrence != null) latest = split.occurrence
-                                current = split.next
-                            }
-                        }
+                    for (attempt in 0 until 100) {
+                        if (current.dateTimeMillis > now) break
+                        val split = com.example.util.RecurringOccurrenceCoordinator.split(
+                            context, current.id, current.dateTimeMillis
+                        ) ?: break
+                        if (split.occurrence != null) latest = split.occurrence
+                        current = split.next
                     }
                     latest?.let {
                         if (!it.isCompleted && now - it.dateTimeMillis < 7L * 24 * 60 * 60 * 1000) {

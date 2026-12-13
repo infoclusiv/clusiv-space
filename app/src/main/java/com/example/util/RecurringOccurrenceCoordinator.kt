@@ -101,8 +101,7 @@ object RecurringOccurrenceCoordinator {
         }
 
     suspend fun isProtected(context: Context, id: String): Boolean {
-        val owner = uid(context) ?: return false
-        return ReminderDatabase.getDatabase(context).occurrenceTransferDao().forOwner(owner)
-            .any { it.id == id || it.seriesCloudId == id }
+        if (id.isBlank()) return false
+        return ReminderDatabase.getDatabase(context).occurrenceTransferDao().isProtected(id)
     }
 }

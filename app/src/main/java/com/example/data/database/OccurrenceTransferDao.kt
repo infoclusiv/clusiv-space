@@ -23,6 +23,9 @@ interface OccurrenceTransferDao {
     @Query("UPDATE occurrence_transfers SET completionOverride = :completed, published = 0 WHERE id = :id")
     suspend fun setCompletion(id: String, completed: Boolean)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM occurrence_transfers WHERE id = :id OR seriesCloudId = :id)")
+    suspend fun isProtected(id: String): Boolean
+
     @Query("DELETE FROM occurrence_transfers WHERE id = :id")
     suspend fun delete(id: String)
 }

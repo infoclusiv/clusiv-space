@@ -194,11 +194,7 @@ fun ReminderApp(
             emptyList()
         } else {
             reminders.filter { reminder ->
-                val isHistorical = if (reminder.type == "TASK") {
-                    reminder.isCompleted
-                } else {
-                    reminder.isCompleted || reminder.dateTimeMillis <= currentTimeMillis
-                }
+                val isHistorical = reminder.isCompleted
                 if (selectedTab == "Próximos") !isHistorical else isHistorical
             }
         }

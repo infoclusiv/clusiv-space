@@ -1,0 +1,13 @@
+# Recurring occurrences — draft implementation
+
+This branch is a staged compatibility implementation, NOT production-ready. Do not merge/install until the Android build, migration, offline and two-client test matrix passes. No Firebase rules are changed: a due recurrence is materialized as an ordinary ONCE reminder in the existing users/{uid}/reminders collection, with an occ_ SHA-256 ID derived from series ID + scheduled timestamp. The original series keeps its ID and future schedule. This is a deliberate alternative to a new collection, compatible with existing Firestore rules, FlowSpace reads and backups. Historical occurrences that disappeared before upgrade cannot be reliably reconstructed.
+
+Room v10→11 adds a durable transfer outbox; it must preserve existing rows. A split persists occurrence + outbox + next series date in one Room transaction. WorkManager publishes each transfer with a Firestore compare-and-set transaction; conflicted transfers remain local rather than overwriting newer edits. Cached snapshots cannot remove pending transfer records. Completion of an occurrence is independent of the series. The app no longer classifies an overdue incomplete reminder as history. Destructive migration fallback is removed. Existing series completion is blocked while active; editing/rescheduling or pausing series needs a dedicated UI.
+
+## Required before release
+- Back up Android and desktop data, including local attachments. Test on an emulator/test Firebase account only.
+- Verify Gradle compilation and all existing tests, migration v10→11 including notes and reminders, process death between Room transaction and enqueue, exact alarm permissions, Android notification actions and restart.
+- Test offline multiple firings, completion before upload, worker retries, cached snapshots, sign-out/account switch, simultaneous web edits/deletions and rejected transactions. A visible conflict resolution UI and durable status for regular cloud completion failures remain to be implemented.
+- Test stale snapshots, transaction duplicate retries, cancellation/clock changes, holiday skipping, monthly end-of-month, daily multiple times and weekly day-specific times. Test existing old notification actions safely.
+- Desktop must avoid completing a series as if it were one occurrence; verify FlowSpace backup/restore with occ_ IDs. Existing backups do not capture local-only outbox or attachments.
+- Confirm older clients cannot roll the series forward without preserving occurrences. Do not run old Android builds concurrently after release. No actual migration or cloud writes have been performed here.

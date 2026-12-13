@@ -21,8 +21,8 @@ interface ReminderDao {
     @Query("DELETE FROM reminders WHERE cloudId = :cloudId")
     suspend fun deleteReminderByCloudId(cloudId: String)
 
-    @Query("DELETE FROM reminders WHERE (type = 'REMINDER' AND dateTimeMillis <= :currentTime) OR (type = 'TASK' AND isCompleted = 1) OR (isCompleted = 1)")
-    suspend fun deleteAllHistoryReminders(currentTime: Long)
+    @Query("DELETE FROM reminders WHERE isCompleted = 1 AND cloudId NOT IN (SELECT id FROM occurrence_transfers UNION SELECT seriesCloudId FROM occurrence_transfers)")
+    suspend fun deleteAllHistoryReminders()
 
     @Query("SELECT * FROM reminders WHERE dateTimeMillis > :currentTime AND isCompleted = 0")
     suspend fun getActiveFutureReminders(currentTime: Long): List<Reminder>

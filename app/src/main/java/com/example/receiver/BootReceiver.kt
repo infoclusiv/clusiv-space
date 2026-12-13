@@ -40,68 +40,44 @@ class BootReceiver : BroadcastReceiver() {
         suspend fun checkMissedAndScheduleReminders(context: Context, forceReschedule: Boolean = true) {
             val db = ReminderDatabase.getDatabase(context)
             val dao = db.reminderDao()
-            val currentTime = System.currentTimeMillis()
-            val uncompleted = dao.getUncompletedReminders()
-
-            for (reminder in uncompleted) {
-                if (reminder.dateTimeMillis > currentTime) {
-                    // Future reminder: schedule on boot or only if PendingIntent is missing on app launch
-                    if (forceReschedule || !AlarmScheduler.isScheduled(context, reminder.id)) {
-                        AlarmScheduler.schedule(context, reminder)
+            val now = System.currentTimeMillis()
+            com.example.util.RecurringOccurrenceCoordinator.enqueue(context)
+            for (initial in dao.getUncompletedReminders()) {
+                var current = dao.getReminderById(initial.id) ?: continue
+                if (current.isCompleted) continue
+                if (current.dateTimeMillis > now) {
+                    if (forceReschedule || !AlarmScheduler.isScheduled(context, current.id)) {
+                        AlarmScheduler.schedule(context, current)
                     }
-                } else {
-                    // Scheduled time has passed (e.g. while the phone was off or discharged)
-                    val lastNotified = NotificationHelper.getLastNotifiedTime(context, reminder.id)
-                    val wasMissed = lastNotified < reminder.dateTimeMillis
-                    val isWithinRecentWindow = (currentTime - reminder.dateTimeMillis) < (7L * 24 * 60 * 60 * 1000L) // within 7 days
-
-                    if (reminder.recurrenceType != "ONCE") {
-                        if (wasMissed && isWithinRecentWindow) {
-                            NotificationHelper.showNotification(
-                                context,
-                                reminder.id,
-                                reminder.title,
-                                reminder.description,
-                                reminder.category,
-                                playAlarmSound = reminder.playAlarmSound
+                    continue
+                }
+                if (current.recurrenceType != "ONCE") {
+                    // Retain the stored due occurrence even after a reboot; catch up at most
+                    // 100 per pass. The scheduler continues catch-up if more remain.
+                    var latest: com.example.data.model.Reminder? = null
+                    repeat(100) {
+                        if (current.dateTimeMillis <= now) {
+                            val split = com.example.util.RecurringOccurrenceCoordinator.split(
+                                context, current.id, current.dateTimeMillis
                             )
-                        }
-                        val nextTime = com.example.data.model.calculateNextOccurrence(
-                            reminder.dateTimeMillis,
-                            reminder.recurrenceType,
-                            reminder.recurrenceDaysOfWeek,
-                            reminder.recurrenceDayOfMonth,
-                            reminder.recurrenceTimes,
-                            reminder.includeOnHolidays
-                        )
-                        val updated = reminder.copy(dateTimeMillis = nextTime, isCompleted = false)
-                        dao.updateReminder(updated)
-                        AlarmScheduler.schedule(context, updated)
-                        if (updated.cloudId.isNotBlank() && FirebaseApp.getApps(context).isNotEmpty()) {
-                            val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-                            if (uid != null) {
-                                runCatching {
-                                    CloudSyncRepository(context.applicationContext).updateReminderStatus(
-                                        userId = uid,
-                                        cloudId = updated.cloudId,
-                                        isCompleted = updated.isCompleted,
-                                        dateTimeMillis = updated.dateTimeMillis
-                                    )
-                                }
+                            if (split != null) {
+                                if (split.occurrence != null) latest = split.occurrence
+                                current = split.next
                             }
                         }
-                    } else {
-                        if (wasMissed && isWithinRecentWindow) {
-                            // Show the missed notification now that the phone is on
-                            NotificationHelper.showNotification(
-                                context,
-                                reminder.id,
-                                reminder.title,
-                                reminder.description,
-                                reminder.category,
-                                playAlarmSound = reminder.playAlarmSound
-                            )
+                    }
+                    latest?.let {
+                        if (!it.isCompleted && now - it.dateTimeMillis < 7L * 24 * 60 * 60 * 1000) {
+                            NotificationHelper.showNotification(context, it.id, it.title, it.description, it.category, it.playAlarmSound)
                         }
+                    }
+                } else {
+                    // Ordinary overdue reminders, including materialized occurrences, remain pending.
+                    val missed = NotificationHelper.getLastNotifiedTime(context, current.id) < current.dateTimeMillis
+                    val recent = now - current.dateTimeMillis < 7L * 24 * 60 * 60 * 1000
+                    if (missed && recent && (current.includeOnHolidays ||
+                            !com.example.util.ColombiaHolidays.isHoliday(current.dateTimeMillis))) {
+                        NotificationHelper.showNotification(context, current.id, current.title, current.description, current.category, current.playAlarmSound)
                     }
                 }
             }

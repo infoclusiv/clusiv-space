@@ -8,11 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.Reminder
 import com.example.data.model.Note
+import com.example.data.model.OccurrenceTransfer
 
-@Database(entities = [Reminder::class, Note::class], version = 10, exportSchema = false)
+@Database(entities = [Reminder::class, Note::class, OccurrenceTransfer::class], version = 11, exportSchema = false)
 abstract class ReminderDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun noteDao(): NoteDao
+    abstract fun occurrenceTransferDao(): OccurrenceTransferDao
 
     companion object {
         @Volatile
@@ -61,6 +63,13 @@ abstract class ReminderDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS occurrence_transfers (id TEXT NOT NULL PRIMARY KEY, ownerId TEXT NOT NULL, seriesCloudId TEXT NOT NULL, dueMillis INTEGER NOT NULL, nextMillis INTEGER NOT NULL, hasOccurrence INTEGER NOT NULL, recurrenceType TEXT NOT NULL, recurrenceDaysOfWeek TEXT NOT NULL, recurrenceDayOfMonth INTEGER NOT NULL, recurrenceTimes TEXT NOT NULL, includeOnHolidays INTEGER NOT NULL, completionOverride INTEGER, published INTEGER NOT NULL)")
+            }
+        }
+
+        // Fail closed if a migration path is missing: never silently erase reminders.
         fun getDatabase(context: Context): ReminderDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -68,8 +77,7 @@ abstract class ReminderDatabase : RoomDatabase() {
                     ReminderDatabase::class.java,
                     "reminder_database"
                 )
-                .addMigrations(MIGRATION_3_4, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_3_4, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
                 INSTANCE = instance
                 instance

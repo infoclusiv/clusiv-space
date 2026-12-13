@@ -14,16 +14,18 @@ object AlarmScheduler {
     private const val TAG = "AlarmScheduler"
 
     @SuppressLint("ScheduleExactAlarm")
-    fun schedule(context: Context, reminder: Reminder) {
+    fun schedule(context: Context, reminder: Reminder, allowCatchUp: Boolean = false) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         // Check if the alarm is in the past
-        if (reminder.dateTimeMillis <= System.currentTimeMillis()) {
+        if (!allowCatchUp && reminder.dateTimeMillis <= System.currentTimeMillis()) {
             Log.w(TAG, "Cannot schedule alarm in the past for reminder: ${reminder.id}")
             return
         }
 
+        val trigger = maxOf(reminder.dateTimeMillis, System.currentTimeMillis() + 1000L)
         val intent = Intent(context, AlarmReceiver::class.java).apply {
+            putExtra("scheduledDueMillis", reminder.dateTimeMillis)
             putExtra("id", reminder.id)
             putExtra("title", reminder.title)
             putExtra("description", reminder.description)
@@ -43,7 +45,7 @@ object AlarmScheduler {
                 if (alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        reminder.dateTimeMillis,
+                        trigger,
                         pendingIntent
                     )
                     Log.d(TAG, "Successfully scheduled exact alarm for: ${reminder.title} at ${reminder.dateTimeMillis}")
@@ -51,7 +53,7 @@ object AlarmScheduler {
                     // Fallback to inexact or normal scheduling
                     alarmManager.setAndAllowWhileIdle(
                         AlarmManager.RTC_WAKEUP,
-                        reminder.dateTimeMillis,
+                        trigger,
                         pendingIntent
                     )
                     Log.d(TAG, "Exact alarm permission missing. Fallback to setAndAllowWhileIdle for: ${reminder.title}")
@@ -59,7 +61,7 @@ object AlarmScheduler {
             } else {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
-                    reminder.dateTimeMillis,
+                    trigger,
                     pendingIntent
                 )
                 Log.d(TAG, "Scheduled alarm (SDK < S) for: ${reminder.title}")

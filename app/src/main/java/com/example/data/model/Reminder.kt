@@ -49,11 +49,12 @@ fun calculateNextOccurrence(
     recurrenceDaysOfWeek: String,
     recurrenceDayOfMonth: Int,
     recurrenceTimes: String = "",
-    includeOnHolidays: Boolean = true
+    includeOnHolidays: Boolean = true,
+    referenceTimeMillis: Long = System.currentTimeMillis()
 ): Long {
     if (recurrenceType == "ONCE") return baseTimeMillis
 
-    val now = System.currentTimeMillis()
+    val now = referenceTimeMillis
     val baseCal = Calendar.getInstance().apply { timeInMillis = baseTimeMillis }
     val baseHour = baseCal.get(Calendar.HOUR_OF_DAY)
     val baseMinute = baseCal.get(Calendar.MINUTE)

@@ -28,7 +28,7 @@ class ReminderRepository(private val reminderDao: ReminderDao) {
     }
 
     suspend fun deleteAllHistoryReminders(currentTime: Long) {
-        reminderDao.deleteAllHistoryReminders(currentTime)
+        reminderDao.deleteAllHistoryReminders()
     }
 
     suspend fun insertReminder(reminder: Reminder): Long {

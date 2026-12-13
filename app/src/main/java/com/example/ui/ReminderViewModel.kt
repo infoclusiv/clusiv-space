@@ -17,6 +17,7 @@ import com.example.data.model.Reminder
 import com.example.data.repository.ReminderRepository
 import com.example.util.AlarmScheduler
 import com.example.util.NotificationHelper
+import com.example.util.RecurringOccurrenceCoordinator
 import com.example.widget.VoiceReminderWidgetProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -182,7 +183,25 @@ class ReminderViewModel @JvmOverloads constructor(
         var changed = false
 
         syncMutex.withLock {
+          RecurringOccurrenceCoordinator.mutex.withLock {
+            val transferDao = database.occurrenceTransferDao()
+            val uid = currentUserId ?: return@withLock
+            // Acknowledge only server-confirmed publication; stale cache must not erase the outbox.
+            if (!batch.isFromCache && !batch.hasPendingWrites) {
+                val byId = batch.items.associateBy { it.id }
+                for (entry in transferDao.forOwner(uid).filter { it.published }) {
+                    val parent = byId[entry.seriesCloudId]
+                    val occurrence = byId[entry.id]
+                    val acknowledged = parent != null && parent.dateTimeMillis >= entry.nextMillis &&
+                        (!entry.hasOccurrence || (occurrence != null &&
+                            occurrence.dateTimeMillis == entry.dueMillis &&
+                            (entry.completionOverride == null || occurrence.completed == entry.completionOverride)))
+                    if (acknowledged) transferDao.delete(entry.id)
+                }
+            }
+            val protected = transferDao.forOwner(uid).flatMap { listOf(it.id, it.seriesCloudId) }.toSet()
             for (cloudItem in batch.items) {
+                if (cloudItem.id in protected) continue
                 val existing = repository.getReminderByCloudId(cloudItem.id)
                 if (existing == null) {
                     val toInsert = cloudItem.toLocalReminder(existingLocalId = 0)
@@ -215,7 +234,7 @@ class ReminderViewModel @JvmOverloads constructor(
                 val cloudIds = batch.items.map { it.id }.toSet()
                 val locals = repository.getAllRemindersDirectly()
                 for (local in locals) {
-                    if (local.cloudId.isNotBlank() && local.cloudId !in cloudIds) {
+                    if (local.cloudId.isNotBlank() && local.cloudId !in cloudIds && local.cloudId !in protected) {
                         AlarmScheduler.cancel(app, local)
                         NotificationHelper.cancelNotification(app, local.id)
                         repository.deleteReminder(local)
@@ -223,6 +242,7 @@ class ReminderViewModel @JvmOverloads constructor(
                     }
                 }
             }
+          }
         }
 
         if (changed) {
@@ -476,13 +496,12 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun deleteAllHistoryReminders() {
         viewModelScope.launch(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
+            val protected = currentUserId?.let { database.occurrenceTransferDao().forOwner(it) }
+                .orEmpty().flatMap { listOf(it.id, it.seriesCloudId) }.toSet()
             val toDelete = repository.getAllRemindersDirectly().filter {
-                (it.type == "REMINDER" && it.dateTimeMillis <= now) ||
-                    (it.type == "TASK" && it.isCompleted) ||
-                    it.isCompleted
+                it.isCompleted && it.cloudId !in protected
             }
-            repository.deleteAllHistoryReminders(now)
+            for (item in toDelete) repository.deleteReminder(item)
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
@@ -497,6 +516,10 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun deleteReminder(reminder: Reminder) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
+                _cloudSyncState.value = CloudSyncUiState.Error("Espera a que se sincronice esta ocurrencia antes de eliminarla.")
+                return@launch
+            }
             AlarmScheduler.cancel(getApplication(), reminder)
             NotificationHelper.cancelNotification(getApplication(), reminder.id)
             NotificationHelper.clearNotified(getApplication(), reminder.id)
@@ -530,6 +553,10 @@ class ReminderViewModel @JvmOverloads constructor(
         playAlarmSound: Boolean = reminder.playAlarmSound
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
+                _cloudSyncState.value = CloudSyncUiState.Error("Espera a que se sincronice esta ocurrencia antes de editarla.")
+                return@launch
+            }
             AlarmScheduler.cancel(getApplication(), reminder)
             NotificationHelper.cancelNotification(getApplication(), reminder.id)
             NotificationHelper.clearNotified(getApplication(), reminder.id)
@@ -589,6 +616,14 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun toggleReminderCompletion(reminder: Reminder) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (reminder.recurrenceType != "ONCE" && !reminder.isCompleted) {
+                _cloudSyncState.value = CloudSyncUiState.Error("Completa la ocurrencia individual, no la serie recurrente.")
+                return@launch
+            }
+            if (RecurringOccurrenceCoordinator.setPendingCompletion(getApplication(), reminder, !reminder.isCompleted)) {
+                VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
+                return@launch
+            }
             val cloudId = reminder.cloudId.ifBlank {
                 if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
                     CloudSyncRepository.generateValidId()
@@ -640,7 +675,7 @@ class ReminderViewModel @JvmOverloads constructor(
 
                 val now = System.currentTimeMillis()
                 val activeCount = allReminders.count {
-                    if (it.type == "TASK") !it.isCompleted else !it.isCompleted && it.dateTimeMillis > now
+                    !it.isCompleted
                 }
                 val historyCount = allReminders.size - activeCount
 

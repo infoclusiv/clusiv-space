@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.data.model.Note
 import com.example.data.model.Reminder
+import com.example.data.model.OccurrenceTransfer
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -150,6 +151,15 @@ class CloudSyncRepository(
         }
     }
 
+    fun queueCompletion(userId: String, cloudId: String, completed: Boolean) {
+        val uid = requireUserId(userId)
+        require(VALID_ID_REGEX.matches(cloudId))
+        remindersCollection(uid).document(cloudId).update(mapOf(
+            "completed" to completed,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )).addOnFailureListener { handleFirestoreError(it, OperationType.UPDATE, "users/$uid/reminders/$cloudId") }
+    }
+
     suspend fun updateReminderStatus(
         userId: String?,
         cloudId: String,
@@ -178,6 +188,54 @@ class CloudSyncRepository(
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
+    }
+
+    /**
+     * Existing Firestore schema: materialized occurrences are ordinary ONCE documents.
+     * The old due date is the compare-and-set guard. Never resurrect a deleted series.
+     */
+    suspend fun publishOccurrence(entry: OccurrenceTransfer, occurrence: Reminder?) {
+        val uid = requireUserId(entry.ownerId)
+        val seriesRef = remindersCollection(uid).document(entry.seriesCloudId)
+        val occurrenceRef = remindersCollection(uid).document(entry.id)
+        db.runTransaction { tx ->
+            val parent = tx.get(seriesRef)
+            val existing = if (entry.hasOccurrence) tx.get(occurrenceRef) else null
+            check(parent.exists()) { "Series was removed; transfer retained locally" }
+            val parentDue = parent.getLong("dateTimeMillis") ?: error("Series due missing")
+            if (existing?.exists() == true) {
+                check(existing.getLong("dateTimeMillis") == entry.dueMillis &&
+                    existing.getString("recurrenceType") == "ONCE") { "Occurrence identity conflict" }
+            }
+            if (parentDue == entry.dueMillis) {
+                check(parent.getBoolean("completed") == false &&
+                    parent.getString("recurrenceType") == entry.recurrenceType &&
+                    parent.getString("recurrenceDaysOfWeek") == entry.recurrenceDaysOfWeek &&
+                    parent.getLong("recurrenceDayOfMonth") == entry.recurrenceDayOfMonth.toLong() &&
+                    parent.getString("recurrenceTimes") == entry.recurrenceTimes &&
+                    parent.getBoolean("includeOnHolidays") == entry.includeOnHolidays
+                ) { "Series changed; transfer retained locally" }
+                if (entry.hasOccurrence && existing?.exists() != true) {
+                    val local = requireNotNull(occurrence)
+                    tx.set(occurrenceRef, CloudReminder.toCreateMap(uid, local))
+                }
+                tx.update(seriesRef, mapOf(
+                    "dateTimeMillis" to entry.nextMillis,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+            } else {
+                check(parentDue >= entry.nextMillis && (!entry.hasOccurrence || existing?.exists() == true)) {
+                    "Series date changed concurrently; transfer retained locally"
+                }
+            }
+            if (existing?.exists() == true && entry.completionOverride != null) {
+                tx.update(occurrenceRef, mapOf(
+                    "completed" to entry.completionOverride,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+            }
+            Unit
+        }.await()
     }
 
     suspend fun deleteReminder(userId: String, cloudId: String): Result<Unit> {

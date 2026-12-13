@@ -626,6 +626,10 @@ class ReminderViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             scopeReady.await()
             val updated = RecurringOccurrenceCoordinator.mutex.withLock {
+                if (reminder.cloudId.startsWith("occ_") && recurrenceType != "ONCE") {
+                    _uiMessages.tryEmit("Una ocurrencia materializada no se puede convertir en serie recurrente.")
+                    return@withLock null
+                }
                 if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
                     _uiMessages.tryEmit("Espera a que se sincronice esta ocurrencia antes de editarla.")
                     return@withLock null
@@ -1203,6 +1207,8 @@ class ReminderViewModel @JvmOverloads constructor(
                 val now = System.currentTimeMillis()
                 val scheduledReminders = mutableListOf<Reminder>()
                 val uploadedNotes = mutableListOf<Note>()
+                var skippedRemindersCount = 0
+                var conflictRemindersCount = 0
 
                 RecurringOccurrenceCoordinator.mutex.withLock {
                     database.withTransaction {
@@ -1211,31 +1217,34 @@ class ReminderViewModel @JvmOverloads constructor(
                         val transferDao = database.occurrenceTransferDao()
 
                         for (note in rawNotes) {
-                            val preservedId = if (canPreserveCloudIds && note.cloudId.isNotBlank()) {
-                                if (noteDao.getNoteByCloudId(note.cloudId) == null) note.cloudId else CloudSyncRepository.generateValidId()
-                            } else if (isCloudActive) {
-                                CloudSyncRepository.generateValidId()
-                            } else {
-                                ""
+                            val existingNote = note.cloudId.takeIf { it.isNotBlank() }?.let { noteDao.getNoteByCloudId(it) }
+                            if (existingNote != null) {
+                                continue // Idempotent skip
                             }
+                            val preservedId = if (canPreserveCloudIds) note.cloudId else (if (isCloudActive) CloudSyncRepository.generateValidId() else "")
                             val toInsert = note.copy(cloudId = preservedId)
                             noteDao.insertNote(toInsert)
                             uploadedNotes.add(toInsert)
                         }
 
                         for (reminder in activeRemindersInput) {
-                            if (reminder.cloudId.isNotBlank() &&
-                                reminder.cloudId in protectedIds &&
-                                reminderDao.getReminderByCloudId(reminder.cloudId) != null
-                            ) {
-                                continue
-                            }
-                            val preservedId = if (canPreserveCloudIds && reminder.cloudId.isNotBlank()) {
-                                if (reminderDao.getReminderByCloudId(reminder.cloudId) == null) {
-                                    reminder.cloudId
+                            val existing = reminder.cloudId.takeIf { it.isNotBlank() }?.let { reminderDao.getReminderByCloudId(it) }
+                            if (existing != null) {
+                                val isIdentical = existing.title == reminder.title &&
+                                    existing.dateTimeMillis == reminder.dateTimeMillis &&
+                                    existing.isCompleted == reminder.isCompleted &&
+                                    existing.recurrenceType == reminder.recurrenceType &&
+                                    existing.recurrenceTimes == reminder.recurrenceTimes
+                                if (isIdentical) {
+                                    skippedRemindersCount++
+                                    continue // Idempotent skip
                                 } else {
-                                    CloudSyncRepository.generateValidId()
+                                    conflictRemindersCount++
+                                    continue // Never silently overwrite existing conflicting cloud record
                                 }
+                            }
+                            val preservedId = if (canPreserveCloudIds) {
+                                reminder.cloudId
                             } else if (isCloudActive) {
                                 CloudSyncRepository.generateValidId()
                             } else {

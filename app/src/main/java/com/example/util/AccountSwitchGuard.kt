@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.example.data.database.ReminderDatabase
 import com.example.data.model.Note
 import com.example.data.model.Reminder
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -15,8 +16,23 @@ import java.security.MessageDigest
 object AccountSwitchGuard {
     private const val PREFS_NAME = "sync_prefs"
     private const val KEY_ACTIVE_UID = "active_cloud_uid"
+    private const val JOURNAL_FILENAME = "account_transition_journal.json"
 
     val mutex = Mutex()
+
+    enum class TransitionState {
+        IDLE,
+        STASHING_PREVIOUS,
+        STASH_COMMITTED,
+        WIPING_CURRENT,
+        RESTORING_INCOMING,
+        COMMITTED
+    }
+
+    class CorruptStashException(message: String) : IllegalStateException(message)
+
+    @VisibleForTesting
+    var injectionFailurePoint: String? = null
 
     private data class StashPayload(
         val reminders: List<Reminder>,
@@ -43,6 +59,38 @@ object AccountSwitchGuard {
     fun seedDoneKey(uid: String?): String =
         if (uid.isNullOrBlank()) "initial_seed_done_v1" else "initial_seed_done_uid_${sha256Prefix(uid)}"
 
+    private fun journalFile(context: Context): File =
+        File(context.filesDir, JOURNAL_FILENAME)
+
+    private fun writeJournal(context: Context, state: TransitionState, targetUid: String, previousUid: String?) {
+        val obj = JSONObject().apply {
+            put("state", state.name)
+            put("targetUid", targetUid)
+            put("previousUid", previousUid ?: "")
+            put("timestamp", System.currentTimeMillis())
+        }
+        val file = journalFile(context)
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(obj.toString())
+        tmp.renameTo(file)
+    }
+
+    private fun readJournal(context: Context): Triple<TransitionState, String, String?>? {
+        val file = journalFile(context)
+        if (!file.exists()) return null
+        return runCatching {
+            val obj = JSONObject(file.readText())
+            val state = TransitionState.valueOf(obj.optString("state", "IDLE"))
+            val targetUid = obj.optString("targetUid", "")
+            val previousUid = obj.optString("previousUid", "").takeIf { it.isNotBlank() }
+            Triple(state, targetUid, previousUid)
+        }.getOrNull()
+    }
+
+    private fun clearJournal(context: Context) {
+        journalFile(context).delete()
+    }
+
     suspend fun ensureAccountScope(context: Context, newUid: String): Boolean {
         val app = context.applicationContext
         if (newUid.isBlank()) return false
@@ -58,6 +106,34 @@ object AccountSwitchGuard {
                 val reminderDao = db.reminderDao()
                 val noteDao = db.noteDao()
                 val transferDao = db.occurrenceTransferDao()
+
+                // 1. Recover any interrupted transition from journal first
+                val journal = readJournal(app)
+                if (journal != null && journal.first != TransitionState.IDLE && journal.first != TransitionState.COMMITTED) {
+                    if (journal.first == TransitionState.STASHING_PREVIOUS) {
+                        clearJournal(app)
+                    } else {
+                        val recoveryTarget = journal.second
+                        if (recoveryTarget == newUid) {
+                            val stash = try {
+                                readStashStrict(stashFile(app, newUid))
+                            } catch (e: CorruptStashException) {
+                                StashPayload(emptyList(), emptyList())
+                            }
+                            if (stash.reminders.isNotEmpty() || stash.notes.isNotEmpty()) {
+                                restoredReminders = db.withTransaction {
+                                    mergeStashIntoDbLocked(reminderDao, noteDao, stash)
+                                }
+                                switchedOrRestored = true
+                            }
+                            stashFile(app, newUid).delete()
+                            clearJournal(app)
+                            prefs.edit().putString(KEY_ACTIVE_UID, newUid).apply()
+                        } else {
+                            clearJournal(app)
+                        }
+                    }
+                }
 
                 val recordedActiveUid = prefs.getString(KEY_ACTIVE_UID, null)
                 val inferredOwner: String? = if (recordedActiveUid == null) {
@@ -84,7 +160,7 @@ object AccountSwitchGuard {
 
                     val stashFile = stashFile(app, newUid)
                     if (stashFile.exists()) {
-                        val stash = readStash(stashFile)
+                        val stash = readStashStrict(stashFile)
                         if (stash.reminders.isNotEmpty() || stash.notes.isNotEmpty()) {
                             restoredReminders = db.withTransaction {
                                 mergeStashIntoDbLocked(reminderDao, noteDao, stash)
@@ -96,10 +172,16 @@ object AccountSwitchGuard {
                     return@withLock
                 }
 
-                // Account switch detected: isolate previous account's workspace before exposing Room.
+                // Account switch detected with persistent transactional journal protocol
                 val previousUid = inferredOwner
+                writeJournal(app, TransitionState.STASHING_PREVIOUS, newUid, previousUid)
+
                 val newStashFile = stashFile(app, newUid)
-                val incomingStash = if (newStashFile.exists()) readStash(newStashFile) else StashPayload(emptyList(), emptyList())
+                val incomingStash = if (newStashFile.exists()) readStashStrict(newStashFile) else StashPayload(emptyList(), emptyList())
+
+                if (injectionFailurePoint == "BEFORE_STASH") {
+                    throw IllegalStateException("Failure injection: BEFORE_STASH")
+                }
 
                 db.withTransaction {
                     val currentReminders = reminderDao.getAllRemindersDirectly()
@@ -108,21 +190,41 @@ object AccountSwitchGuard {
 
                     if (currentReminders.isNotEmpty() || currentNotes.isNotEmpty()) {
                         val prevFile = stashFile(app, previousUid)
-                        val existingPrev = if (prevFile.exists()) readStash(prevFile) else StashPayload(emptyList(), emptyList())
+                        val existingPrev = if (prevFile.exists()) readStashStrict(prevFile) else StashPayload(emptyList(), emptyList())
                         val mergedPrev = StashPayload(
                             reminders = mergeReminders(existingPrev.reminders, currentReminders),
                             notes = mergeNotes(existingPrev.notes, currentNotes)
                         )
-                        writeStash(prevFile, previousUid, mergedPrev)
+                        writeStashAtomic(prevFile, previousUid, mergedPrev)
                     }
+                }
 
+                writeJournal(app, TransitionState.STASH_COMMITTED, newUid, previousUid)
+
+                if (injectionFailurePoint == "AFTER_STASH_BEFORE_WIPE") {
+                    throw IllegalStateException("Failure injection: AFTER_STASH_BEFORE_WIPE")
+                }
+
+                writeJournal(app, TransitionState.WIPING_CURRENT, newUid, previousUid)
+
+                db.withTransaction {
+                    val currentReminders = reminderDao.getAllRemindersDirectly()
+                    val currentNotes = noteDao.getAllNotesDirectly()
                     for (r in currentReminders) {
                         reminderDao.deleteReminder(r)
                     }
                     for (n in currentNotes) {
                         noteDao.deleteNote(n)
                     }
+                }
 
+                if (injectionFailurePoint == "AFTER_WIPE_BEFORE_RESTORE") {
+                    throw IllegalStateException("Failure injection: AFTER_WIPE_BEFORE_RESTORE")
+                }
+
+                writeJournal(app, TransitionState.RESTORING_INCOMING, newUid, previousUid)
+
+                db.withTransaction {
                     restoredReminders = incomingStash.reminders.map { item ->
                         val clean = item.copy(id = 0)
                         val id = reminderDao.insertReminder(clean).toInt()
@@ -132,10 +234,17 @@ object AccountSwitchGuard {
                         noteDao.insertNote(n.copy(id = 0))
                     }
                 }
+
+                if (injectionFailurePoint == "AFTER_RESTORE_BEFORE_COMMIT") {
+                    throw IllegalStateException("Failure injection: AFTER_RESTORE_BEFORE_COMMIT")
+                }
+
                 if (newStashFile.exists()) {
                     newStashFile.delete()
                 }
                 prefs.edit().putString(KEY_ACTIVE_UID, newUid).apply()
+                writeJournal(app, TransitionState.COMMITTED, newUid, previousUid)
+                clearJournal(app)
                 switchedOrRestored = true
             }
         }
@@ -167,12 +276,12 @@ object AccountSwitchGuard {
         val app = context.applicationContext
         mutex.withLock {
             val file = stashFile(app, ownerId)
-            val existing = if (file.exists()) readStash(file) else StashPayload(emptyList(), emptyList())
+            val existing = if (file.exists()) readStashStrict(file) else StashPayload(emptyList(), emptyList())
             val merged = StashPayload(
                 reminders = mergeReminders(existing.reminders, reminders),
                 notes = mergeNotes(existing.notes, notes)
             )
-            writeStash(file, ownerId, merged)
+            writeStashAtomic(file, ownerId, merged)
         }
     }
 
@@ -241,7 +350,7 @@ object AccountSwitchGuard {
         return bytes.joinToString("") { "%02x".format(it) }.take(32)
     }
 
-    private fun writeStash(file: File, ownerId: String, payload: StashPayload) {
+    private fun writeStashAtomic(file: File, ownerId: String, payload: StashPayload) {
         val root = JSONObject().apply {
             put("version", 1)
             put("ownerId", ownerId)
@@ -286,50 +395,58 @@ object AccountSwitchGuard {
         }
     }
 
-    private fun readStash(file: File): StashPayload {
-        return runCatching {
-            val root = JSONObject(file.readText())
-            val remArr = root.optJSONArray("reminders") ?: JSONArray()
-            val reminders = buildList(remArr.length()) {
-                for (i in 0 until remArr.length()) {
-                    val obj = remArr.optJSONObject(i) ?: continue
-                    add(
-                        Reminder(
-                            title = obj.optString("title", ""),
-                            description = obj.optString("description", ""),
-                            dateTimeMillis = obj.optLong("dateTimeMillis", 0L),
-                            isCompleted = obj.optBoolean("isCompleted", false),
-                            category = obj.optString("category", "General"),
-                            recurrenceType = obj.optString("recurrenceType", "ONCE"),
-                            recurrenceDaysOfWeek = obj.optString("recurrenceDaysOfWeek", ""),
-                            recurrenceDayOfMonth = obj.optInt("recurrenceDayOfMonth", 0),
-                            recurrenceTimes = obj.optString("recurrenceTimes", ""),
-                            type = obj.optString("type", "REMINDER"),
-                            includeOnHolidays = obj.optBoolean("includeOnHolidays", true),
-                            imageUris = obj.optString("imageUris", ""),
-                            playAlarmSound = obj.optBoolean("playAlarmSound", false),
-                            cloudId = obj.optString("cloudId", "")
-                        )
+    private fun readStashStrict(file: File): StashPayload {
+        if (!file.exists()) return StashPayload(emptyList(), emptyList())
+        val text = file.readText()
+        if (text.isBlank()) return StashPayload(emptyList(), emptyList())
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            throw CorruptStashException("Corrupted stash JSON: ${e.localizedMessage}")
+        }
+        if (!root.has("reminders") || !root.has("notes")) {
+            throw CorruptStashException("Stash JSON missing required keys")
+        }
+        val remArr = root.getJSONArray("reminders")
+        val reminders = buildList(remArr.length()) {
+            for (i in 0 until remArr.length()) {
+                val obj = remArr.getJSONObject(i)
+                add(
+                    Reminder(
+                        title = obj.getString("title"),
+                        description = obj.optString("description", ""),
+                        dateTimeMillis = obj.getLong("dateTimeMillis"),
+                        isCompleted = obj.getBoolean("isCompleted"),
+                        category = obj.optString("category", "General"),
+                        recurrenceType = obj.optString("recurrenceType", "ONCE"),
+                        recurrenceDaysOfWeek = obj.optString("recurrenceDaysOfWeek", ""),
+                        recurrenceDayOfMonth = obj.optInt("recurrenceDayOfMonth", 0),
+                        recurrenceTimes = obj.optString("recurrenceTimes", ""),
+                        type = obj.optString("type", "REMINDER"),
+                        includeOnHolidays = obj.optBoolean("includeOnHolidays", true),
+                        imageUris = obj.optString("imageUris", ""),
+                        playAlarmSound = obj.optBoolean("playAlarmSound", false),
+                        cloudId = obj.optString("cloudId", "")
                     )
-                }
+                )
             }
-            val noteArr = root.optJSONArray("notes") ?: JSONArray()
-            val notes = buildList(noteArr.length()) {
-                for (i in 0 until noteArr.length()) {
-                    val obj = noteArr.optJSONObject(i) ?: continue
-                    add(
-                        Note(
-                            title = obj.optString("title", ""),
-                            content = obj.optString("content", ""),
-                            category = obj.optString("category", "General"),
-                            createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
-                            imageUris = obj.optString("imageUris", ""),
-                            cloudId = obj.optString("cloudId", "")
-                        )
+        }
+        val noteArr = root.getJSONArray("notes")
+        val notes = buildList(noteArr.length()) {
+            for (i in 0 until noteArr.length()) {
+                val obj = noteArr.getJSONObject(i)
+                add(
+                    Note(
+                        title = obj.getString("title"),
+                        content = obj.optString("content", ""),
+                        category = obj.optString("category", "General"),
+                        createdAtMillis = obj.getLong("createdAtMillis"),
+                        imageUris = obj.optString("imageUris", ""),
+                        cloudId = obj.optString("cloudId", "")
                     )
-                }
+                )
             }
-            StashPayload(reminders, notes)
-        }.getOrDefault(StashPayload(emptyList(), emptyList()))
+        }
+        return StashPayload(reminders, notes)
     }
 }

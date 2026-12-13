@@ -256,7 +256,7 @@ test("CAS publishOccurrence transaction creates deterministic occ_ document and 
   assert.equal(occSnap.data().dateTimeMillis, due1);
 });
 
-test("Offline multiple same-day recurrences + retry idempotency + FlowSpace completion remain independent", async () => {
+test("Offline multiple same-day recurrences + retry idempotency + Clusiv Space completion remain independent", async () => {
   const firebase = firebaseCompat;
   const aliceAndroid = testEnv.authenticatedContext(ALICE_UID).firestore();
   const aliceDesktop = testEnv.authenticatedContext(ALICE_UID).firestore();
@@ -322,7 +322,7 @@ test("Offline multiple same-day recurrences + retry idempotency + FlowSpace comp
   // Duplicate retry of entry1 must succeed idempotently without rolling series back or overwriting evening
   await publishOccurrenceTransaction(aliceAndroid, firebase, ALICE_UID, entry1, baseData);
 
-  // FlowSpace desktop marks evening occurrence completed without touching the series
+  // Clusiv Space desktop marks evening occurrence completed without touching the series
   await assertSucceeds(
     colDesktop.doc(occEveningId).update({
       completed: true,

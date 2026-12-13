@@ -132,8 +132,8 @@ class HardenedDataIntegrityRobolectricTest {
     fun atomicStashReplacementPreservesExistingAndNewRecords() = runBlocking {
         val uid = "uid_atomic_replace"
         val now = System.currentTimeMillis()
-        val first = Reminder(title = "Primer recordatorio", dateTimeMillis = now, cloudId = "first_reminder")
-        val second = Reminder(title = "Segundo recordatorio: café", dateTimeMillis = now + 60000L, cloudId = "second_reminder")
+        val first = Reminder(title = "Primer recordatorio", description = "", dateTimeMillis = now, cloudId = "first_reminder")
+        val second = Reminder(title = "Segundo recordatorio: café", description = "", dateTimeMillis = now + 60000L, cloudId = "second_reminder")
         val note = Note(title = "Nota", content = "Información", createdAtMillis = now, cloudId = "note_atomic")
         AccountSwitchGuard.stashForeignBackupItems(app, uid, listOf(first), emptyList())
         AccountSwitchGuard.stashForeignBackupItems(app, uid, listOf(second), listOf(note))

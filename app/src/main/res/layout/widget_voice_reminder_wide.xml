@@ -39,7 +39,7 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
-                android:text="RECORDATORIOS"
+                android:text="CLUSIV SPACE"
                 android:textColor="@color/widget_accent_text"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />

@@ -108,7 +108,7 @@ class VoiceReminderWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_next_title, nextReminder.title)
                     views.setTextViewText(R.id.widget_next_time, timeLabel)
                 } else {
-                    views.setTextViewText(R.id.widget_header_label, "RECORDATORIOS")
+                    views.setTextViewText(R.id.widget_header_label, "CLUSIV SPACE")
                     views.setTextViewText(
                         R.id.widget_next_title,
                         context.getString(R.string.widget_voice_label)

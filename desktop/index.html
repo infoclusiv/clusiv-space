@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FlowSpace 3.0 RC1 — Tasks, Reminders and Notes</title>
+  <title>Clusiv Space 3.0 RC1 — Tasks, Reminders and Notes</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -139,7 +139,7 @@
     @media (max-width:640px) { .calendar-weekdays,.calendar-grid { min-width:735px; } .calendar-month {font-size:20px;} #view-title {font-size:16px;} }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; } }
 
-    /* FlowSpace 2.3 — subtle calendar interactions and structured recurrence editor */
+    /* Clusiv Space 2.3 — subtle calendar interactions and structured recurrence editor */
     .cal-day { cursor:pointer; transition:background .16s ease,box-shadow .16s ease; }
     .cal-day:hover { background:#f7f9fc; }
     .cal-day.today:hover { background:#f1f5fc; }
@@ -209,7 +209,7 @@
           <circle cx="17" cy="16" r="3"></circle>
         </svg>
       </div>
-      <span class="text-xl font-bold tracking-tight text-[#242C39]">FlowSpace</span>
+      <span class="text-xl font-bold tracking-tight text-[#242C39]">Clusiv Space</span>
     </div>
     <div class="w-6 h-6 border-2 border-[#4266A9] border-t-transparent rounded-full animate-spin"></div>
     <p class="mt-3 text-sm text-[#667085]">Connecting to your workspace...</p>
@@ -227,7 +227,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="text-xl font-bold text-[#242C39]">FlowSpace</h1>
+          <h1 class="text-xl font-bold text-[#242C39]">Clusiv Space</h1>
           <p class="text-xs text-[#667085]">Tasks, reminders and notes in real time</p>
         </div>
       </div>
@@ -279,7 +279,7 @@
               <circle cx="17" cy="16" r="3"></circle>
             </svg>
           </div>
-          <span class="font-semibold text-sm tracking-tight">FlowSpace</span>
+          <span class="font-semibold text-sm tracking-tight">Clusiv Space</span>
         </div>
         <button id="btn-close-sidebar" class="lg:hidden p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -664,7 +664,7 @@
     <div class="bk-section">
       <div class="bk-row"><div><div class="bk-title">Daily automatic backups</div><p class="bk-muted">Tasks, reminders and notes · Windows local time</p></div><input id="bk-enabled" aria-label="Daily automatic backups" class="bk-check" type="checkbox" checked></div>
       <div class="bk-row"><label for="bk-time" class="bk-muted">Backup time</label><input id="bk-time" class="bk-time" type="time" value="20:00"><button id="bk-save-settings" class="bk-btn">Save schedule</button></div>
-      <p class="bk-muted">An initial backup runs automatically. If the browser is closed, FlowSpace will reopen it once at the next scheduled time while the local server is running. Internet and Google sign-in are required. Missed backups are caught up when you reopen the app.</p>
+      <p class="bk-muted">An initial backup runs automatically. If the browser is closed, Clusiv Space will reopen it once at the next scheduled time while the local server is running. Internet and Google sign-in are required. Missed backups are caught up when you reopen the app.</p>
     </div>
     <div class="bk-section">
       <div class="bk-row"><div><div class="bk-title">Backup history</div><p id="bk-last" class="bk-muted">Checking local backups…</p></div><button id="bk-now" class="bk-btn bk-primary">Back up now</button></div>
@@ -672,8 +672,8 @@
       <div class="bk-row"><span id="bk-count" class="bk-muted"></span><button id="bk-open-folder" class="bk-btn">Open backup folder</button></div>
       <p class="bk-muted">Copies are never automatically deleted. Copy this folder to a separate drive or trusted cloud storage for protection against disk failure.</p>
     </div>
-    <div class="bk-section"><div class="bk-row"><div><div class="bk-title">Launch at Windows sign-in</div><p class="bk-muted">Open FlowSpace automatically after you sign in.</p></div><input id="bk-startup" class="bk-check" aria-label="Launch at Windows sign-in" type="checkbox"></div></div>
-    <div class="bk-section"><div class="bk-title">Restore missing records</div><p class="bk-muted">Choose a FlowSpace backup from this account. Existing records are never overwritten or deleted. Android backups (v1–v3) are inspected only; restore them using Android after validation. A fresh safety backup is created before restoring.</p><input id="bk-file" type="file" accept=".json,application/json" hidden><div><button id="bk-restore" class="bk-btn">Choose backup file…</button></div></div>
+    <div class="bk-section"><div class="bk-row"><div><div class="bk-title">Launch at Windows sign-in</div><p class="bk-muted">Open Clusiv Space automatically after you sign in.</p></div><input id="bk-startup" class="bk-check" aria-label="Launch at Windows sign-in" type="checkbox"></div></div>
+    <div class="bk-section"><div class="bk-title">Restore missing records</div><p class="bk-muted">Choose a Clusiv Space backup from this account. Existing records are never overwritten or deleted. Android backups (v1–v3) are inspected only; restore them using Android after validation. A fresh safety backup is created before restoring.</p><input id="bk-file" type="file" accept=".json,application/json" hidden><div><button id="bk-restore" class="bk-btn">Choose backup file…</button></div></div>
     <div class="bk-section"><div class="bk-row"><div><div class="bk-title">Sync diagnostics</div><p class="bk-muted">Inspect observed changes to reminder dates and completion status.</p></div><button type="button" id="diag-open-settings" class="bk-btn">View activity</button></div></div>
     <p id="bk-message" role="status" aria-live="polite" style="color:#4266a9"></p>
   </dialog>
@@ -1029,7 +1029,7 @@
       const events=filteredDiagEvents();if(!events.length)return;
       const payload={schema:1,startedAt:syncDiag.started,lastConfirmedAt:syncDiag.last,exportedAt:new Date().toISOString(),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,droppedEvents:syncDiag.dropped,filter:document.getElementById("diag-search").value,events};
       const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
-      const link=document.createElement("a");link.href=url;link.download=`FlowSpace_sync_${Date.now()}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      const link=document.createElement("a");link.href=url;link.download=`ClusivSpace_sync_${Date.now()}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     function subscribeRealtime(uid) {
       const remindersRef = collection(db, "users", uid, "reminders");
@@ -1357,7 +1357,7 @@
         REMINDERS: "Reminders",
         NOTES: "Notes"
       };
-      document.getElementById("view-title").textContent = titles[state.nav] || "FlowSpace";
+      document.getElementById("view-title").textContent = titles[state.nav] || "Clusiv Space";
 
       const catPill = document.getElementById("active-category-pill");
       if (state.categoryFilter) {
@@ -1569,7 +1569,7 @@
       return next.getTime();
     }
 
-    const CALENDAR_DRAG_TYPE = "application/x-flowspace-reminder";
+    const CALENDAR_DRAG_TYPE = "application/x-clusiv-space-reminder";
     const CALENDAR_RECURRENCE_FIELDS = ["recurrenceType", "recurrenceDaysOfWeek", "recurrenceDayOfMonth", "recurrenceTimes", "includeOnHolidays"];
 
     async function moveCalendarItem(drag, targetKey) {
@@ -2438,11 +2438,11 @@
     function bkMessage(msg, error=false) { bk('bk-message').textContent=msg; bk('bk-message').style.color=error?'#b54747':'#4266a9'; }
     async function bkApi(path, fields={}, uid=state.user?.uid, retry=true) {
       if(!uid) throw new Error('Sign in to Google first.');
-      if(!backupOrigin) throw new Error('Open FlowSpace using the updated Windows launcher.');
-      if(!backupToken){const response=await fetch('/api/session',{cache:'no-store'});if(!response.ok)throw new Error('Restart the updated FlowSpace server.');backupToken=(await response.json()).token;}
-      const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-FlowSpace-Token':backupToken},body:JSON.stringify({uid,...fields})});
+      if(!backupOrigin) throw new Error('Open Clusiv Space using the updated Windows launcher.');
+      if(!backupToken){const response=await fetch('/api/session',{cache:'no-store'});if(!response.ok)throw new Error('Restart the updated Clusiv Space server.');backupToken=(await response.json()).token;}
+      const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Clusiv-Space-Token':backupToken},body:JSON.stringify({uid,...fields})});
       if(response.status===403 && retry){backupToken=null;return bkApi(path,fields,uid,false);}
-      let result;try{result=await response.json();}catch{throw new Error('Restart the updated FlowSpace server.');}
+      let result;try{result=await response.json();}catch{throw new Error('Restart the updated Clusiv Space server.');}
       if(!response.ok)throw new Error(result.error||'Local backup request failed.');return result;
     }
     // Tagged values preserve Firestore types and avoid collisions with ordinary map keys.
@@ -2516,13 +2516,13 @@
     });
     bk('bk-startup').addEventListener('change',async()=>{
       const wanted=bk('bk-startup').checked;bk('bk-startup').disabled=true;
-      try{const r=await bkApi('startup',{enabled:wanted});bk('bk-startup').checked=r.startup;bkMessage(r.startup?'FlowSpace will open at Windows sign-in.':'Automatic Windows startup disabled.');}
+      try{const r=await bkApi('startup',{enabled:wanted});bk('bk-startup').checked=r.startup;bkMessage(r.startup?'Clusiv Space will open at Windows sign-in.':'Automatic Windows startup disabled.');}
       catch(e){bk('bk-startup').checked=!wanted;bkMessage(e.message,true);}finally{bk('bk-startup').disabled=!backupState?.windows;}
     });
     bk('bk-open-folder').addEventListener('click',async()=>{try{await bkApi('backup/open');}catch(e){bkMessage(e.message,true);}});
     function inspectAndroidBackup(data, uid){
       const legacy=Array.isArray(data);
-      if(!legacy && (!data || data.appName!=="Recordatorios" || ![2,3].includes(data.version)))return null;
+      if(!legacy && (!data || !["Recordatorios","Clusiv Space"].includes(data.appName) || ![2,3].includes(data.version)))return null;
       const reminders=legacy?data:data.reminders, notes=legacy?[]:data.notes;
       if(!Array.isArray(reminders)||!Array.isArray(notes)||!reminders.every(r=>r && typeof r.title==="string" && typeof r.dateTimeMillis==="number" && typeof r.isCompleted==="boolean"))throw new Error("Invalid Android backup structure.");
       const transfers=legacy?[]:(data.occurrenceTransfers??[]), conflicts=legacy?[]:(data.occurrenceConflicts??[]);

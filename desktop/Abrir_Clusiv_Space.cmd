@@ -16,4 +16,4 @@ if not errorlevel 1 (
         exit /b
     )
 )
-powershell.exe -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show('Install Python 3.8 or later from python.org and reopen FlowSpace.','FlowSpace')"
+powershell.exe -NoProfile -Command "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show('Install Python 3.8 or later from python.org and reopen Clusiv Space.','Clusiv Space')"

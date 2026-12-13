@@ -1,15 +1,15 @@
-FLOWSPACE — Calendario personal
+CLUSIV SPACE — Calendario personal
 =============================
 
 INSTALACION EN WINDOWS
-1. Extrae el ZIP completo en una carpeta permanente (por ejemplo Documentos\FlowSpace).
+1. Extrae el ZIP completo en una carpeta permanente (por ejemplo Documentos\Clusiv Space).
 2. Si tu servidor anterior sigue funcionando en el puerto 8000, cierralo primero.
-3. Haz doble clic en Crear_acceso_directo.vbs. Aparecera FlowSpace en el escritorio.
-4. Abre FlowSpace desde ese icono. El servidor se inicia de forma oculta y abre el navegador.
-   Tambien puedes abrir Abrir_FlowSpace.vbs directamente.
+3. Haz doble clic en Crear_acceso_directo.vbs. Aparecera Clusiv Space en el escritorio.
+4. Abre Clusiv Space desde ese icono. El servidor se inicia de forma oculta y abre el navegador.
+   Tambien puedes abrir Abrir_Clusiv_Space.vbs directamente.
 
 Requisitos: Python 3.8 o superior instalado (py o python en PATH), navegador e Internet.
-Si Windows bloquea los scripts VBS, usa Abrir_FlowSpace.cmd; dejara una consola abierta.
+Si Windows bloquea los scripts VBS, usa Abrir_Clusiv_Space.cmd; dejara una consola abierta.
 Si no hay Python: https://www.python.org/downloads/windows/ (activar Add Python to PATH).
 No se requieren paquetes de Python adicionales ni permisos de administrador.
 
@@ -28,20 +28,20 @@ Cierra el servidor anterior antes de reemplazar los archivos. Lo mas sencillo es
 reiniciar Windows tras reemplazarlos (si el archivo esta bloqueado, reinicia primero).
 Conserva la carpeta anterior o una copia de sus archivos hasta verificar la nueva version.
 
-1. Extrae el ZIP completo en tu carpeta FlowSpace existente (o una nueva carpeta permanente).
+1. Extrae el ZIP completo en tu carpeta Clusiv Space existente (o una nueva carpeta permanente).
 2. Si cambiaste de carpeta, vuelve a ejecutar Crear_acceso_directo.vbs.
-3. Abre FlowSpace e inicia sesion en Google con la misma cuenta. Settings & backups
+3. Abre Clusiv Space e inicia sesion en Google con la misma cuenta. Settings & backups
    se encuentra en la barra lateral. El primer backup se intenta automaticamente.
 4. Daily automatic backups esta habilitado inicialmente a las 20:00 (hora local de Windows).
    Cambia la hora y pulsa Save schedule. Back up now crea una copia adicional.
 5. Comprueba Last successful backup, el numero de documentos y Open backup folder.
-6. Activa Launch at Windows sign-in si quieres iniciar FlowSpace al iniciar sesion.
+6. Activa Launch at Windows sign-in si quieres iniciar Clusiv Space al iniciar sesion.
    No necesita permisos de administrador. Se registra en HKCU Run. Puedes desactivarlo
    desde el mismo control o en las aplicaciones de inicio de Windows.
 
 COPIAS DE SEGURIDAD
-- Ubicacion: %LOCALAPPDATA%\FlowSpace\Backups\<identificador de cuenta>.
-  Se conserva aunque actualices o elimines la carpeta de instalacion de FlowSpace.
+- Ubicacion: %LOCALAPPDATA%\Clusiv Space\Backups\<identificador de cuenta>.
+  Se conserva aunque actualices o elimines la carpeta de instalacion de Clusiv Space.
 - Cada JSON contiene los documentos de reminders (tareas y recordatorios) y notes,
   IDs originales, campos, horarios y reglas de recurrencia. No incluye otras colecciones,
   configuracion exclusiva del movil ni credenciales. Los valores Firestore se codifican

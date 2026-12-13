@@ -1,4 +1,4 @@
-"""FlowSpace local server and independent, read-only snapshot storage (stdlib only)."""
+"""Clusiv Space local server and independent, read-only snapshot storage (stdlib only)."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
@@ -8,10 +8,12 @@ import ctypes, hashlib, json, os, re, secrets, sys, threading, time, uuid, webbr
 ROOT = Path(__file__).resolve().parent
 HOST, PORT = '127.0.0.1', 8000
 URL = f'http://localhost:{PORT}/'
-MARKER = b'FlowSpace-local-v3-config'
+MARKER = b'ClusivSpace-local-v3-config'
 ORIGINS = {f'http://localhost:{PORT}', f'http://127.0.0.1:{PORT}'}
 TOKEN = secrets.token_urlsafe(32)
-DATA = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / '.local' / 'share'))) / 'FlowSpace'
+DATA_ROOT = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / '.local' / 'share')))
+LEGACY_DATA = DATA_ROOT / 'FlowSpace'
+DATA = DATA_ROOT / 'Clusiv Space'
 BACKUPS = DATA / 'Backups'
 CONFIG = DATA / 'backup-settings.json'
 FIREBASE_CONFIG = ROOT / 'firebase-config.local.json'
@@ -65,9 +67,15 @@ def preferences(c, uid):
     return c['accounts'][key]
 
 
+def backup_files(folder):
+    # Historic names remain readable; order by the timestamp, not the brand prefix.
+    return sorted([*folder.glob('FlowSpace_*.json'), *folder.glob('ClusivSpace_*.json')],
+                  key=lambda path: path.name.split('_', 1)[1], reverse=True)
+
+
 def latest(folder):
     # Names are unique, UTC sortable. Ignore temporary and unrelated files.
-    for path in sorted(folder.glob('FlowSpace_*.json'), reverse=True):
+    for path in backup_files(folder):
         try:
             envelope = json.loads(path.read_text(encoding='utf-8'))
             payload = envelope['payload']
@@ -97,12 +105,12 @@ def startup_state():
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as k:
-            return winreg.QueryValueEx(k, 'FlowSpace')[0] == startup_command()
+            return winreg.QueryValueEx(k, 'Clusiv Space')[0] == startup_command()
     except FileNotFoundError: return False
 
 
 def startup_command():
-    return '"' + str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'System32' / 'wscript.exe') + '" "' + str(ROOT / 'Abrir_FlowSpace.vbs') + '"'
+    return '"' + str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'System32' / 'wscript.exe') + '" "' + str(ROOT / 'Abrir_Clusiv_Space.vbs') + '"'
 
 
 def set_startup(enabled):
@@ -110,9 +118,9 @@ def set_startup(enabled):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as k:
         # CreateKey defaults to write access.
-        if enabled: winreg.SetValueEx(k, 'FlowSpace', 0, winreg.REG_SZ, startup_command())
+        if enabled: winreg.SetValueEx(k, 'Clusiv Space', 0, winreg.REG_SZ, startup_command())
         else:
-            try: winreg.DeleteValue(k, 'FlowSpace')
+            try: winreg.DeleteValue(k, 'Clusiv Space')
             except FileNotFoundError: pass
     return startup_state()
 
@@ -125,7 +133,7 @@ def status(uid):
     HEARTBEATS[key] = time.monotonic()
     folder = account_folder(uid); last = latest(folder)
     return {'enabled': p['enabled'], 'time': p['time'], 'due': due(p, last), 'last': last,
-            'count': len(list(folder.glob('FlowSpace_*.json'))), 'folder': str(folder),
+            'count': len(backup_files(folder)), 'folder': str(folder),
             'startup': startup_state(), 'windows': sys.platform == 'win32'}
 
 
@@ -151,8 +159,8 @@ def write_backup(uid, payload, automatic=False):
     if automatic and not due(p, latest(folder)): return {'skipped': True}
     # Server time is authoritative for schedule bookkeeping; source read times are preserved.
     payload = dict(payload, savedAt=datetime.now().astimezone().isoformat())
-    envelope = {'format': 'FlowSpace backup', 'payload': payload, 'sha256': hashlib.sha256(canonical(payload)).hexdigest()}
-    name = 'FlowSpace_' + datetime.utcnow().strftime('%Y%m%dT%H%M%S_%fZ') + '_' + uuid.uuid4().hex[:8] + '.json'
+    envelope = {'format': 'Clusiv Space backup', 'payload': payload, 'sha256': hashlib.sha256(canonical(payload)).hexdigest()}
+    name = 'ClusivSpace_' + datetime.utcnow().strftime('%Y%m%dT%H%M%S_%fZ') + '_' + uuid.uuid4().hex[:8] + '.json'
     path = folder / name
     raw = json.dumps(envelope, ensure_ascii=False, indent=2, allow_nan=False).encode('utf-8')
     atomic_write(path, raw)
@@ -162,7 +170,7 @@ def write_backup(uid, payload, automatic=False):
 
 
 def verify_backup(uid, envelope):
-    if not isinstance(envelope, dict) or envelope.get('format') != 'FlowSpace backup': raise ValueError('Not a FlowSpace backup file.')
+    if not isinstance(envelope, dict) or envelope.get('format') not in ('FlowSpace backup', 'Clusiv Space backup'): raise ValueError('Not a Clusiv Space or legacy FlowSpace backup file.')
     p = envelope.get('payload'); validate_payload(p, uid)
     if envelope.get('sha256') != hashlib.sha256(canonical(p)).hexdigest(): raise ValueError('Backup checksum mismatch.')
     return {'valid': True}
@@ -179,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_host(): return self.reply(403, {'error':'Local host required.'})
         path = self.path.split('?',1)[0]
-        if path == '/__flowspace_health': return self.reply(200, MARKER, 'text/plain; charset=utf-8')
+        if path == '/__clusiv_space_health': return self.reply(200, MARKER, 'text/plain; charset=utf-8')
         if path == '/api/session': return self.reply(200, {'token':TOKEN})
         if path == '/api/firebase-config':
             try:
@@ -193,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/', '/index.html', '/ai_studio_code.html'): return self.reply(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
         self.reply(404, {'error':'Not found.'})
     def do_POST(self):
-        if not self.local_host() or self.headers.get('Origin') not in ORIGINS or not secrets.compare_digest(self.headers.get('X-FlowSpace-Token',''), TOKEN) or self.headers.get('Content-Type','').split(';')[0] != 'application/json':
+        if not self.local_host() or self.headers.get('Origin') not in ORIGINS or not secrets.compare_digest(self.headers.get('X-Clusiv-Space-Token',''), TOKEN) or self.headers.get('Content-Type','').split(';')[0] != 'application/json':
             return self.reply(403, {'error':'Local same-origin request required.'})
         try:
             size = int(self.headers.get('Content-Length','0'))
@@ -245,7 +253,7 @@ def scheduler():
 
 
 def show_error(message):
-    if sys.platform == 'win32': ctypes.windll.user32.MessageBoxW(None,str(message),'FlowSpace',0x10)
+    if sys.platform == 'win32': ctypes.windll.user32.MessageBoxW(None,str(message),'Clusiv Space',0x10)
     else: print(message,file=sys.stderr)
 
 
@@ -254,13 +262,15 @@ def open_browser():
 
 
 def main():
+    if LEGACY_DATA.exists() and not DATA.exists():
+        raise RuntimeError('Legacy data found. Run scripts/migrate-clusiv-space-data.py before starting Clusiv Space.')
     if not (ROOT/'index.html').is_file(): raise RuntimeError('Extract all files together.')
     try: server = ThreadingHTTPServer((HOST,PORT),Handler)
     except OSError:
         try:
-            with urlopen(URL+'__flowspace_health',timeout=2) as r: marker=r.read()
-            if marker != MARKER: raise RuntimeError('Old FlowSpace server or another program is using port 8000. Stop it first (see LEEME).')
-        except Exception as exc: raise RuntimeError('Port 8000 is occupied. Stop the old FlowSpace server before upgrading.') from exc
+            with urlopen(URL+'__clusiv_space_health',timeout=2) as r: marker=r.read()
+            if marker != MARKER: raise RuntimeError('An older server or another program is using port 8000. Stop it first (see LEEME).')
+        except Exception as exc: raise RuntimeError('Port 8000 is occupied. Stop the old server before upgrading.') from exc
         open_browser(); return
     with server:
         threading.Thread(target=scheduler,daemon=True).start()

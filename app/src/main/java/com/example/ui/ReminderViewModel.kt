@@ -831,7 +831,7 @@ class ReminderViewModel @JvmOverloads constructor(
 
                 val rootObj = org.json.JSONObject()
                 rootObj.put("version", 3)
-                rootObj.put("appName", "Recordatorios")
+                rootObj.put("appName", "Clusiv Space")
                 rootObj.put("exportDate", now)
                 rootObj.put("ownerId", currentUserId ?: "")
                 rootObj.put("totalReminders", typedReminders.size)

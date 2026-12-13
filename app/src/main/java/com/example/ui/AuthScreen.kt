@@ -262,7 +262,7 @@ fun AuthScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_reminder_logo),
-                    contentDescription = "Logo de Recordatorios",
+                    contentDescription = "Logo de Clusiv Space",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
@@ -275,7 +275,7 @@ fun AuthScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Recordatorios en la Nube",
+                    text = "Clusiv Space",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,

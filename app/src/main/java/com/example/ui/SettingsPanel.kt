@@ -201,7 +201,7 @@ fun SettingsPanel(
                             if (!requested) {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Mantén presionado un espacio libre en tu pantalla de inicio y selecciona Widgets > Recordatorios.",
+                                    "Mantén presionado un espacio libre en tu pantalla de inicio y selecciona Widgets > Clusiv Space.",
                                     android.widget.Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -935,7 +935,7 @@ fun SettingsPanel(
                                     isExporting = false
                                     if (result.jsonString.isNotEmpty()) {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        val clip = android.content.ClipData.newPlainText("Copia de Seguridad Recordatorios", result.jsonString)
+                                        val clip = android.content.ClipData.newPlainText("Copia de Seguridad Clusiv Space", result.jsonString)
                                         clipboard.setPrimaryClip(clip)
                                         val extra = buildList {
                                             if (result.pendingTransfersCount > 0) add("${result.pendingTransfersCount} envíos pendientes")
@@ -1382,7 +1382,7 @@ fun SettingsPanel(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Recordatorios",
+                            text = "Clusiv Space",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF1A1C1E)

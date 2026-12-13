@@ -1,11 +1,7 @@
-# Desktop setup — Flow State (FlowSpace 3.0 RC1)
+# Clusiv Space desktop setup
 
-Keep the original installation and close its server before launching this copy. The local server remains at `http://localhost:8000/`; browser origin, backup directory `%LOCALAPPDATA%\FlowSpace\Backups`, and legacy startup registry key remain unchanged.
+Clusiv Space replaces Flow State / FlowSpace. Use the same browser origin (http://localhost:8000/) and existing Firebase client configuration. The existing Android application ID, signing key, Firebase project, database, collections and data schemas are intentionally unchanged for compatibility.
 
-Copy `firebase-config.example.json` to `firebase-config.local.json` and fill it with the original Firebase **web client** configuration for this project. Never place service-account credentials or private keys here. The local file is ignored by Git. This version is still tied to the original project/database identifiers; do not use it as an emulator test client.
+Before first launch after the rename, stop the old desktop server and run `py -3 scripts/migrate-clusiv-space-data.py` from the repository root. It copies and verifies existing local backups and settings from the legacy %LOCALAPPDATA%\FlowSpace directory to %LOCALAPPDATA%\Clusiv Space, leaving the source intact. Do not merge divergent folders manually. Existing backup filenames and envelope format remain readable; new desktop backups use ClusivSpace filenames and a Clusiv Space envelope. Android backup inspection accepts both old and new app names.
 
-Use the existing Windows launcher `Abrir_FlowSpace.vbs`. Do not run both versions together. Do not change startup settings or delete the original installation before validation. See `LEEME.txt` for legacy features.
-
-## Windows shortcut migration
-
-Run `Crear_acceso_directo.vbs` from this checkout to create `Flow State.lnk` on the Windows desktop, pointing to this checkout's launcher. This does not delete the old `FlowSpace.lnk`, change the startup registry setting, or move backups. Close the old server before using the new shortcut. The original installation and the current startup entry should be preserved until their destinations are verified. The project owner confirmed the migrated desktop displays reminders and the original profile photo after commit 87a8bb8 on 2026-12-13. Notes, calendar, backups and automatic startup require separate verification.
+Keep firebase-config.local.json private; copy firebase-config.example.json and fill in the original web client config if setting up a new checkout. Never use service-account credentials. Use Abrir_Clusiv_Space.vbs or .cmd, and Crear_acceso_directo.vbs to create the new desktop shortcut. Migrate the old FlowSpace Windows Run entry to Clusiv Space after updating the local checkout location. Keep the old folder and backups until verification is complete. This is a branding migration, not a release approval.

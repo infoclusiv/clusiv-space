@@ -23,14 +23,14 @@ class BootReceiver : BroadcastReceiver() {
             action == "android.intent.action.QUICKBOOT_POWERON" ||
             action == "com.htc.intent.action.QUICKBOOT_POWERON"
         ) {
-            val pendingResult = goAsync()
+            val pendingResult: PendingResult? = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     checkMissedAndScheduleReminders(context.applicationContext)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 } finally {
-                    pendingResult.finish()
+                    pendingResult?.finish()
                 }
             }
         }
@@ -55,13 +55,22 @@ class BootReceiver : BroadcastReceiver() {
                     // Retain the stored due occurrence even after a reboot; catch up at most
                     // 100 per pass. The scheduler continues catch-up if more remain.
                     var latest: com.example.data.model.Reminder? = null
+                    var splitCount = 0
                     for (attempt in 0 until 100) {
                         if (current.dateTimeMillis > now) break
                         val split = com.example.util.RecurringOccurrenceCoordinator.split(
-                            context, current.id, current.dateTimeMillis
+                            context, current.id, current.dateTimeMillis, scheduleAndEnqueue = false
                         ) ?: break
+                        splitCount++
                         if (split.occurrence != null) latest = split.occurrence
                         current = split.next
+                    }
+                    if (splitCount > 0) {
+                        val canCatchUp = current.cloudId.isBlank() || com.example.util.RecurringOccurrenceCoordinator.uid(context) != null
+                        if (current.dateTimeMillis > System.currentTimeMillis() || canCatchUp) {
+                            AlarmScheduler.schedule(context, current, allowCatchUp = canCatchUp)
+                        }
+                        com.example.util.RecurringOccurrenceCoordinator.enqueue(context)
                     }
                     latest?.let {
                         if (!it.isCompleted && now - it.dateTimeMillis < 7L * 24 * 60 * 60 * 1000) {

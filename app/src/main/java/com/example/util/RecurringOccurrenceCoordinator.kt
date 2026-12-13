@@ -29,7 +29,12 @@ object RecurringOccurrenceCoordinator {
     data class Split(val occurrence: Reminder?, val next: Reminder)
 
     /** Atomically retain the due occurrence and advance the series in Room, before notifying. */
-    suspend fun split(context: Context, localId: Int, expectedDue: Long): Split? = mutex.withLock {
+    suspend fun split(
+        context: Context,
+        localId: Int,
+        expectedDue: Long,
+        scheduleAndEnqueue: Boolean = true
+    ): Split? = mutex.withLock {
         val db = ReminderDatabase.getDatabase(context)
         val result = db.withTransaction {
             val dao = db.reminderDao()
@@ -38,7 +43,9 @@ object RecurringOccurrenceCoordinator {
                 series.dateTimeMillis != expectedDue || expectedDue > System.currentTimeMillis()
             ) return@withTransaction null
             val owner = uid(context)
-            // Do not advance a cloud-owned record while its account is unavailable.
+            // Do not advance a cloud-owned record while its account is unavailable or mismatched.
+            val activeScope = AccountSwitchGuard.activeCloudUid(context)
+            if (owner != null && activeScope != null && activeScope != owner) return@withTransaction null
             if (series.cloudId.isNotBlank() && owner == null) return@withTransaction null
             val nextMillis = calculateNextOccurrence(
                 expectedDue, series.recurrenceType, series.recurrenceDaysOfWeek,
@@ -68,7 +75,7 @@ object RecurringOccurrenceCoordinator {
             dao.updateReminder(next)
             Split(occurrence, next)
         }
-        if (result != null) {
+        if (result != null && scheduleAndEnqueue) {
             AlarmScheduler.schedule(context, result.next, allowCatchUp = true)
             enqueue(context)
         }
@@ -96,7 +103,9 @@ object RecurringOccurrenceCoordinator {
                 db.occurrenceTransferDao().setCompletion(transfer.id, completed)
             }
             if (completed) NotificationHelper.cancelNotification(context, item.id)
-            enqueue(context)
+            if (!OccurrenceConflictStore.hasConflict(context, transfer.id)) {
+                enqueue(context)
+            }
             true
         }
 
@@ -104,4 +113,20 @@ object RecurringOccurrenceCoordinator {
         if (id.isBlank()) return false
         return ReminderDatabase.getDatabase(context).occurrenceTransferDao().isProtected(id)
     }
+
+    suspend fun consumeConflictTransfer(context: Context, transferId: String): Pair<OccurrenceTransfer, Reminder?>? =
+        mutex.withLock {
+            val db = ReminderDatabase.getDatabase(context)
+            val transfer = db.occurrenceTransferDao().get(transferId)
+            val occurrence = if (transfer?.hasOccurrence == true) {
+                db.reminderDao().getReminderByCloudId(transfer.id)
+            } else {
+                null
+            }
+            if (transfer != null) {
+                db.occurrenceTransferDao().delete(transferId)
+            }
+            OccurrenceConflictStore.remove(context, transferId)
+            transfer?.let { it to occurrence }
+        }
 }

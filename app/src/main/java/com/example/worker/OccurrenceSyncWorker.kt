@@ -6,6 +6,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.data.cloud.CloudSyncRepository
 import com.example.data.database.ReminderDatabase
+import com.example.util.OccurrenceConflict
+import com.example.util.OccurrenceConflictStore
 import com.example.util.RecurringOccurrenceCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
@@ -13,12 +15,19 @@ import kotlinx.coroutines.sync.withLock
 class OccurrenceSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val uid = RecurringOccurrenceCoordinator.uid(applicationContext) ?: return Result.success()
+        com.example.util.AccountSwitchGuard.ensureAccountScope(applicationContext, uid)
         val db = ReminderDatabase.getDatabase(applicationContext)
-        var failed = false
+        OccurrenceConflictStore.load(applicationContext)
+        var transientFailure = false
         val blockedSeries = mutableSetOf<String>()
         val pending = db.occurrenceTransferDao().forOwner(uid).filterNot { it.published }
         for (candidate in pending) {
+            if (RecurringOccurrenceCoordinator.uid(applicationContext) != uid) break
             if (candidate.seriesCloudId in blockedSeries) continue
+            if (OccurrenceConflictStore.hasConflict(applicationContext, candidate.id)) {
+                blockedSeries.add(candidate.seriesCloudId)
+                continue
+            }
             try {
                 // Never hold the alarm/Room mutex during network I/O.
                 val snapshot = RecurringOccurrenceCoordinator.mutex.withLock {
@@ -28,6 +37,7 @@ class OccurrenceSyncWorker(context: Context, params: WorkerParameters) : Corouti
                     item to if (item.hasOccurrence) db.reminderDao().getReminderByCloudId(item.id) else null
                 } ?: continue
                 CloudSyncRepository(applicationContext).publishOccurrence(snapshot.first, snapshot.second)
+                OccurrenceConflictStore.remove(applicationContext, candidate.id)
                 RecurringOccurrenceCoordinator.mutex.withLock {
                     // A user may have completed/reopened it while the transaction ran.
                     // Keep it pending if the completion override changed.
@@ -36,12 +46,29 @@ class OccurrenceSyncWorker(context: Context, params: WorkerParameters) : Corouti
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (conflict: CloudSyncRepository.OccurrenceConflictException) {
+                Log.w("OccurrenceSyncWorker", "Occurrence conflict retained: ${candidate.id}", conflict)
+                OccurrenceConflictStore.record(
+                    applicationContext,
+                    OccurrenceConflict(
+                        transferId = candidate.id,
+                        seriesCloudId = candidate.seriesCloudId,
+                        ownerId = candidate.ownerId,
+                        reason = conflict.message ?: "Conflicto de sincronización en serie recurrente.",
+                        detectedAtMillis = System.currentTimeMillis()
+                    )
+                )
+                blockedSeries.add(candidate.seriesCloudId)
             } catch (e: Exception) {
+                if (RecurringOccurrenceCoordinator.uid(applicationContext) != candidate.ownerId) {
+                    Log.i("OccurrenceSyncWorker", "Session switched before publishing ${candidate.id}; stopping worker")
+                    break
+                }
                 Log.e("OccurrenceSyncWorker", "Occurrence transfer retained: ${candidate.id}", e)
                 blockedSeries.add(candidate.seriesCloudId)
-                failed = true
+                transientFailure = true
             }
         }
-        return if (failed) Result.retry() else Result.success()
+        return if (transientFailure) Result.retry() else Result.success()
     }
 }

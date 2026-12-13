@@ -896,9 +896,14 @@ fun SettingsPanel(
                                             type = "text/plain"
                                         }
                                         context.startActivity(Intent.createChooser(shareIntent, "Compartir Copia de Seguridad"))
+                                        val extra = buildList {
+                                            if (result.pendingTransfersCount > 0) add("${result.pendingTransfersCount} envíos pendientes")
+                                            if (result.unresolvedConflictsCount > 0) add("${result.unresolvedConflictsCount} conflictos")
+                                        }.joinToString(", ")
+                                        val extraSuffix = if (extra.isNotBlank()) " Incluye $extra." else ""
                                         android.widget.Toast.makeText(
                                             context,
-                                            "Copia generada: ${result.remindersCount} recordatorios (${result.activeCount} activos, ${result.historyCount} en historial) y ${result.notesCount} notas.",
+                                            "Copia generada: ${result.remindersCount} recordatorios (${result.activeCount} activos, ${result.historyCount} en historial) y ${result.notesCount} notas.$extraSuffix",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     } else {
@@ -932,9 +937,14 @@ fun SettingsPanel(
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                         val clip = android.content.ClipData.newPlainText("Copia de Seguridad Recordatorios", result.jsonString)
                                         clipboard.setPrimaryClip(clip)
+                                        val extra = buildList {
+                                            if (result.pendingTransfersCount > 0) add("${result.pendingTransfersCount} envíos pendientes")
+                                            if (result.unresolvedConflictsCount > 0) add("${result.unresolvedConflictsCount} conflictos")
+                                        }.joinToString(", ")
+                                        val extraSuffix = if (extra.isNotBlank()) " Incluye $extra." else ""
                                         android.widget.Toast.makeText(
                                             context,
-                                            "¡Copia copiada! ${result.remindersCount} recordatorios (${result.activeCount} activos, ${result.historyCount} historial) y ${result.notesCount} notas.",
+                                            "¡Copia copiada! ${result.remindersCount} recordatorios (${result.activeCount} activos, ${result.historyCount} historial) y ${result.notesCount} notas.$extraSuffix",
                                             android.widget.Toast.LENGTH_LONG
                                         ).show()
                                     } else {
@@ -1084,6 +1094,16 @@ fun SettingsPanel(
                                 }
                             }
 
+                            if (res.pendingTransfersCount > 0 || res.unresolvedConflictsCount > 0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Respaldo de sincronización: ${res.pendingTransfersCount} envíos pendientes • ${res.unresolvedConflictsCount} conflictos sin resolver",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF6750A4),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             LazyColumn(
@@ -1118,7 +1138,7 @@ fun SettingsPanel(
                                             key = { "preview_rem_${it.id}" },
                                             contentType = { "preview_reminder" }
                                         ) { item ->
-                                            val isAct = if (item.type == "TASK") !item.isCompleted else !item.isCompleted && item.dateTimeMillis > previewNow
+                                            val isAct = !item.isCompleted
                                             val formattedDate = remember(item.dateTimeMillis) {
                                                 DateFormatters.formatDateTime(item.dateTimeMillis)
                                             }

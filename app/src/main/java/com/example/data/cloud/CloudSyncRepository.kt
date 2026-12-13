@@ -190,6 +190,12 @@ class CloudSyncRepository(
         }
     }
 
+    class OccurrenceConflictException(
+        val transferId: String,
+        val seriesCloudId: String,
+        message: String
+    ) : IllegalStateException(message)
+
     /**
      * Existing Firestore schema: materialized occurrences are ordinary ONCE documents.
      * The old due date is the compare-and-set guard. Never resurrect a deleted series.
@@ -201,30 +207,62 @@ class CloudSyncRepository(
         db.runTransaction { tx ->
             val parent = tx.get(seriesRef)
             val existing = if (entry.hasOccurrence) tx.get(occurrenceRef) else null
-            check(parent.exists()) { "Series was removed; transfer retained locally" }
-            val parentDue = parent.getLong("dateTimeMillis") ?: error("Series due missing")
-            if (existing?.exists() == true) {
-                check(existing.getString("recurrenceType") == "ONCE") { "Occurrence identity conflict" }
+            if (!parent.exists()) {
+                throw OccurrenceConflictException(
+                    entry.id,
+                    entry.seriesCloudId,
+                    "La serie fue eliminada en otro dispositivo; la ocurrencia se conservó localmente."
+                )
+            }
+            val parentDue = parent.getLong("dateTimeMillis")
+                ?: throw OccurrenceConflictException(
+                    entry.id,
+                    entry.seriesCloudId,
+                    "La fecha de la serie en la nube no es válida; transferencia retenida localmente."
+                )
+            if (existing?.exists() == true && existing.getString("recurrenceType") != "ONCE") {
+                throw OccurrenceConflictException(
+                    entry.id,
+                    entry.seriesCloudId,
+                    "Conflicto de identidad en la ocurrencia; transferencia retenida localmente."
+                )
             }
             if (parentDue == entry.dueMillis) {
-                check(parent.getBoolean("completed") == false &&
+                val scheduleMatches = parent.getBoolean("completed") == false &&
                     parent.getString("recurrenceType") == entry.recurrenceType &&
                     parent.getString("recurrenceDaysOfWeek") == entry.recurrenceDaysOfWeek &&
                     parent.getLong("recurrenceDayOfMonth") == entry.recurrenceDayOfMonth.toLong() &&
                     parent.getString("recurrenceTimes") == entry.recurrenceTimes &&
                     parent.getBoolean("includeOnHolidays") == entry.includeOnHolidays
-                ) { "Series changed; transfer retained locally" }
+                if (!scheduleMatches) {
+                    throw OccurrenceConflictException(
+                        entry.id,
+                        entry.seriesCloudId,
+                        "La serie cambió en la nube antes de publicar esta ocurrencia."
+                    )
+                }
                 if (entry.hasOccurrence && existing?.exists() != true) {
                     val local = requireNotNull(occurrence)
-                    tx.set(occurrenceRef, CloudReminder.toCreateMap(uid, local))
+                    val toCreate = if (entry.completionOverride != null) {
+                        local.copy(isCompleted = entry.completionOverride)
+                    } else {
+                        local
+                    }
+                    tx.set(occurrenceRef, CloudReminder.toCreateMap(uid, toCreate))
                 }
                 tx.update(seriesRef, mapOf(
                     "dateTimeMillis" to entry.nextMillis,
                     "updatedAt" to FieldValue.serverTimestamp()
                 ))
             } else {
-                check(parentDue >= entry.nextMillis && (!entry.hasOccurrence || existing?.exists() == true)) {
-                    "Series date changed concurrently; transfer retained locally"
+                val alreadyAdvancedWithOccurrence =
+                    parentDue >= entry.nextMillis && (!entry.hasOccurrence || existing?.exists() == true)
+                if (!alreadyAdvancedWithOccurrence) {
+                    throw OccurrenceConflictException(
+                        entry.id,
+                        entry.seriesCloudId,
+                        "La fecha de la serie cambió concurrentemente en otro dispositivo."
+                    )
                 }
             }
             if (existing?.exists() == true && entry.completionOverride != null) {

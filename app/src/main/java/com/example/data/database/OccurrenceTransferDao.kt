@@ -11,6 +11,9 @@ interface OccurrenceTransferDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: OccurrenceTransfer): Long
 
+    @Query("SELECT * FROM occurrence_transfers ORDER BY dueMillis ASC, id ASC")
+    suspend fun getAllDirectly(): List<OccurrenceTransfer>
+
     @Query("SELECT * FROM occurrence_transfers WHERE ownerId = :uid ORDER BY dueMillis ASC, id ASC")
     suspend fun forOwner(uid: String): List<OccurrenceTransfer>
 

@@ -11,9 +11,11 @@ import com.example.data.cloud.CloudSyncUiState
 import com.example.data.database.ReminderDatabase
 import com.example.data.model.Note
 import com.example.data.repository.NoteRepository
+import com.example.util.AccountSwitchGuard
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,7 @@ class NoteViewModel @JvmOverloads constructor(
     private val repository: NoteRepository
     private val cloudRepository: CloudSyncRepository? = firestoreDb?.let { CloudSyncRepository(it) }
     private val syncMutex = Mutex()
+    private val scopeReady = CompletableDeferred<Unit>()
     private var cloudSyncJob: Job? = null
 
     private val _cloudSyncState = MutableStateFlow<CloudSyncUiState>(CloudSyncUiState.Idle)
@@ -44,8 +47,20 @@ class NoteViewModel @JvmOverloads constructor(
         val noteDao = ReminderDatabase.getDatabase(application).noteDao()
         repository = NoteRepository(noteDao)
 
-        if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
-            startCloudSync()
+        if (!currentUserId.isNullOrBlank()) {
+            if (cloudRepository != null) {
+                startCloudSync()
+            } else {
+                viewModelScope.launch(Dispatchers.IO) {
+                    try {
+                        AccountSwitchGuard.ensureAccountScope(getApplication(), currentUserId)
+                    } finally {
+                        scopeReady.complete(Unit)
+                    }
+                }
+            }
+        } else {
+            scopeReady.complete(Unit)
         }
     }
 
@@ -67,6 +82,11 @@ class NoteViewModel @JvmOverloads constructor(
         cloudSyncJob?.cancel()
         cloudSyncJob = viewModelScope.launch(Dispatchers.IO) {
             _cloudSyncState.value = CloudSyncUiState.Syncing
+            try {
+                AccountSwitchGuard.ensureAccountScope(getApplication(), uid)
+            } finally {
+                scopeReady.complete(Unit)
+            }
             syncLocalUnsyncedNotes(uid, repo)
 
             repo.observeNotes(uid)
@@ -133,6 +153,7 @@ class NoteViewModel @JvmOverloads constructor(
         val repo = cloudRepository ?: return
         val uid = currentUserId ?: return
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             syncLocalUnsyncedNotes(uid, repo)
         }
     }
@@ -144,6 +165,7 @@ class NoteViewModel @JvmOverloads constructor(
 
     fun addNote(title: String, content: String, category: String, imageUris: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             val cloudId = if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
                 CloudSyncRepository.generateValidId()
             } else {
@@ -171,6 +193,7 @@ class NoteViewModel @JvmOverloads constructor(
 
     fun updateNote(note: Note, title: String, content: String, category: String, imageUris: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             val cloudId = note.cloudId.ifBlank {
                 if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
                     CloudSyncRepository.generateValidId()
@@ -200,6 +223,7 @@ class NoteViewModel @JvmOverloads constructor(
 
     fun deleteNote(note: Note) {
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             repository.deleteNote(note)
             if (cloudRepository != null && !currentUserId.isNullOrBlank() && note.cloudId.isNotBlank()) {
                 cloudRepository.deleteNote(currentUserId, note.cloudId)

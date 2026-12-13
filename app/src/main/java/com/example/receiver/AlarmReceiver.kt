@@ -24,7 +24,7 @@ class AlarmReceiver : BroadcastReceiver() {
             NotificationHelper.cancelNotification(app, id)
             return
         }
-        val pending = goAsync()
+        val pending: PendingResult? = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val dao = ReminderDatabase.getDatabase(app).reminderDao()
@@ -38,9 +38,13 @@ class AlarmReceiver : BroadcastReceiver() {
                         return@launch
                     }
                     if (!RecurringOccurrenceCoordinator.setPendingCompletion(app, reminder, true)) {
+                        val uid = RecurringOccurrenceCoordinator.uid(app)
+                        val activeScope = com.example.util.AccountSwitchGuard.activeCloudUid(app)
+                        if (reminder.cloudId.isNotBlank() && uid != null && activeScope != null && activeScope != uid) {
+                            return@launch
+                        }
                         val updated = reminder.copy(isCompleted = true)
                         dao.updateReminder(updated)
-                        val uid = RecurringOccurrenceCoordinator.uid(app)
                         if (uid != null && updated.cloudId.isNotBlank()) {
                             // Firestore queues ordinary status writes offline; do not hold the broadcast open.
                             CloudSyncRepository(app).queueCompletion(uid, updated.cloudId, true)
@@ -48,25 +52,33 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
                     AlarmScheduler.cancel(app, reminder)
                     NotificationHelper.cancelNotification(app, id)
+                    com.example.widget.VoiceReminderWidgetProvider.updateAllWidgets(app)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(app, "Completado: ${reminder.title}", Toast.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
 
+                val now = System.currentTimeMillis()
                 val expectedDue = intent.getLongExtra("scheduledDueMillis", reminder.dateTimeMillis)
-                if (reminder.isCompleted || expectedDue != reminder.dateTimeMillis ||
-                    expectedDue > System.currentTimeMillis()) return@launch
+                if (reminder.isCompleted || expectedDue != reminder.dateTimeMillis) return@launch
+                if (expectedDue > now) {
+                    AlarmScheduler.schedule(app, reminder, allowCatchUp = false)
+                    return@launch
+                }
                 val target = if (reminder.recurrenceType != "ONCE") {
                     val split = RecurringOccurrenceCoordinator.split(app, id, expectedDue)
                     if (split == null) {
                         val latest = dao.getReminderById(id)
+                        val canCatchUp = latest != null && (latest.cloudId.isBlank() || RecurringOccurrenceCoordinator.uid(app) != null)
                         if (latest != null && !latest.isCompleted &&
-                            latest.recurrenceType != "ONCE") {
-                            AlarmScheduler.schedule(app, latest, allowCatchUp = true)
+                            latest.recurrenceType != "ONCE" &&
+                            (latest.dateTimeMillis > System.currentTimeMillis() || canCatchUp)) {
+                            AlarmScheduler.schedule(app, latest, allowCatchUp = canCatchUp)
                         }
                         return@launch
                     }
+                    com.example.widget.VoiceReminderWidgetProvider.updateAllWidgets(app)
                     split.occurrence ?: return@launch
                 } else {
                     if (!reminder.includeOnHolidays && ColombiaHolidays.isHoliday(expectedDue)) return@launch
@@ -80,7 +92,7 @@ class AlarmReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 android.util.Log.e("AlarmReceiver", "Reminder action failed", e)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }

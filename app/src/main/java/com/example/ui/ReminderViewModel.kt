@@ -13,10 +13,15 @@ import com.example.data.cloud.CloudSnapshotBatch
 import com.example.data.cloud.CloudSyncRepository
 import com.example.data.cloud.CloudSyncUiState
 import com.example.data.database.ReminderDatabase
+import com.example.data.model.Note
+import com.example.data.model.OccurrenceTransfer
 import com.example.data.model.Reminder
 import com.example.data.repository.ReminderRepository
+import com.example.util.AccountSwitchGuard
 import com.example.util.AlarmScheduler
 import com.example.util.NotificationHelper
+import com.example.util.OccurrenceConflict
+import com.example.util.OccurrenceConflictStore
 import com.example.util.RecurringOccurrenceCoordinator
 import com.example.widget.VoiceReminderWidgetProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -25,12 +30,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +55,8 @@ data class BackupResult(
     val notesCount: Int,
     val remindersList: List<Reminder> = emptyList(),
     val notesList: List<com.example.data.model.Note> = emptyList(),
+    val pendingTransfersCount: Int = 0,
+    val unresolvedConflictsCount: Int = 0,
     val error: String? = null
 )
 
@@ -59,6 +70,7 @@ class ReminderViewModel @JvmOverloads constructor(
     private val repository: ReminderRepository = ReminderRepository(database.reminderDao())
     private val cloudRepository: CloudSyncRepository? = firestoreDb?.let { CloudSyncRepository(it) }
     private val syncMutex = Mutex()
+    private val scopeReady = CompletableDeferred<Unit>()
     private var cloudSyncJob: Job? = null
 
     val reminders: StateFlow<List<Reminder>> = repository.allReminders.stateIn(
@@ -89,17 +101,40 @@ class ReminderViewModel @JvmOverloads constructor(
     private val _cloudSyncState = MutableStateFlow<CloudSyncUiState>(CloudSyncUiState.Idle)
     val cloudSyncState: StateFlow<CloudSyncUiState> = _cloudSyncState.asStateFlow()
 
+    private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val uiMessages: SharedFlow<String> = _uiMessages.asSharedFlow()
+
+    val occurrenceConflicts: StateFlow<List<OccurrenceConflict>> = OccurrenceConflictStore.conflicts
+        .map { list ->
+            val uid = currentUserId
+            if (uid.isNullOrBlank()) emptyList() else list.filter { it.ownerId == uid }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            OccurrenceConflictStore.load(getApplication())
             val prefs = getApplication<Application>().getSharedPreferences("sync_prefs", Context.MODE_PRIVATE)
             val lastSync = prefs.getLong("sync_last_success", 0L)
             lastSyncTime = lastSync
             lastSyncTimeFlow.value = lastSync
             syncPrefsLoaded.complete(Unit)
 
+            try {
+                if (!currentUserId.isNullOrBlank()) {
+                    AccountSwitchGuard.ensureAccountScope(getApplication(), currentUserId)
+                }
+            } finally {
+                scopeReady.complete(Unit)
+            }
+
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
                 startCloudSync(prefs)
-            } else {
+            } else if (currentUserId.isNullOrBlank()) {
                 val existing = repository.getAllRemindersDirectly()
                 if (existing.isEmpty() && !prefs.getBoolean("initial_seed_done_v1", false)) {
                     seedInitialReminders()
@@ -120,27 +155,29 @@ class ReminderViewModel @JvmOverloads constructor(
         val uid = currentUserId ?: return
         _cloudSyncState.value = CloudSyncUiState.Syncing
 
-        // 1. Push any local-only reminders created before Google Sign-In
-        syncLocalUnsyncedReminders(uid, repo)
+        // 1. Assign cloudIds locally immediately, queue Firestore uploads without blocking offline listener attachment
+        syncLocalUnsyncedReminders(uid, repo, awaitUpload = false)
+        RecurringOccurrenceCoordinator.enqueue(getApplication())
 
         // 2. Check initial cloud snapshot before deciding whether to seed sample reminders
-        if (!prefs.getBoolean("initial_seed_done_v1", false)) {
+        val seedKey = AccountSwitchGuard.seedDoneKey(uid)
+        if (!prefs.getBoolean(seedKey, false)) {
             val localCount = repository.getAllRemindersDirectly().size
             if (localCount == 0) {
                 try {
                     val firstBatch = repo.observeReminders(uid).first()
                     if (firstBatch.items.isEmpty()) {
                         seedInitialReminders()
-                        syncLocalUnsyncedReminders(uid, repo)
+                        syncLocalUnsyncedReminders(uid, repo, awaitUpload = false)
                     }
-                    prefs.edit().putBoolean("initial_seed_done_v1", true).apply()
+                    prefs.edit().putBoolean(seedKey, true).apply()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // Snapshot listener below handles error state cleanly
                 }
             } else {
-                prefs.edit().putBoolean("initial_seed_done_v1", true).apply()
+                prefs.edit().putBoolean(seedKey, true).apply()
             }
         }
 
@@ -165,19 +202,39 @@ class ReminderViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun syncLocalUnsyncedReminders(uid: String, repo: CloudSyncRepository) {
-        syncMutex.withLock {
-            val unsynced = repository.getAllRemindersDirectly().filter { it.cloudId.isBlank() }
-            for (local in unsynced) {
-                val newCloudId = CloudSyncRepository.generateValidId()
-                val withCloudId = local.copy(cloudId = newCloudId)
-                repository.updateReminder(withCloudId)
-                repo.createReminder(uid, withCloudId, newCloudId)
+    private suspend fun syncLocalUnsyncedReminders(
+        uid: String,
+        repo: CloudSyncRepository,
+        awaitUpload: Boolean = true
+    ) {
+        val toUpload = syncMutex.withLock {
+            RecurringOccurrenceCoordinator.mutex.withLock {
+                val unsynced = repository.getAllRemindersDirectly().filter { it.cloudId.isBlank() }
+                unsynced.map { local ->
+                    val newCloudId = CloudSyncRepository.generateValidId()
+                    val withCloudId = local.copy(cloudId = newCloudId)
+                    repository.updateReminder(withCloudId)
+                    withCloudId
+                }
+            }
+        }
+        if (toUpload.isEmpty()) return
+        if (awaitUpload) {
+            for (item in toUpload) {
+                repo.createReminder(uid, item, item.cloudId)
+            }
+        } else {
+            viewModelScope.launch(Dispatchers.IO) {
+                for (item in toUpload) {
+                    repo.createReminder(uid, item, item.cloudId)
+                }
             }
         }
     }
 
-    private suspend fun reconcileCloudBatch(batch: CloudSnapshotBatch<CloudReminder>) {
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun reconcileCloudBatch(batch: CloudSnapshotBatch<CloudReminder>) {
+        scopeReady.await()
         val app = getApplication<Application>()
         val now = System.currentTimeMillis()
         var changed = false
@@ -186,6 +243,8 @@ class ReminderViewModel @JvmOverloads constructor(
           RecurringOccurrenceCoordinator.mutex.withLock {
             val transferDao = database.occurrenceTransferDao()
             val uid = currentUserId ?: return@withLock
+            val activeScope = AccountSwitchGuard.activeCloudUid(app)
+            if (activeScope != null && activeScope != uid) return@withLock
             // Acknowledge only server-confirmed publication; stale cache must not erase the outbox.
             if (!batch.isFromCache && !batch.hasPendingWrites) {
                 val byId = batch.items.associateBy { it.id }
@@ -276,7 +335,9 @@ class ReminderViewModel @JvmOverloads constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                syncLocalUnsyncedReminders(uid, repo)
+                scopeReady.await()
+                RecurringOccurrenceCoordinator.enqueue(getApplication())
+                syncLocalUnsyncedReminders(uid, repo, awaitUpload = true)
                 val now = System.currentTimeMillis()
                 lastSyncTime = now
                 lastSyncTimeFlow.value = now
@@ -374,6 +435,7 @@ class ReminderViewModel @JvmOverloads constructor(
         onCreated: (Reminder) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             val finalTime = if (recurrenceType != "ONCE") {
                 com.example.data.model.calculateNextOccurrence(
                     dateTimeMillis,
@@ -495,12 +557,16 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun deleteAllHistoryReminders() {
         viewModelScope.launch(Dispatchers.IO) {
-            val protected = currentUserId?.let { database.occurrenceTransferDao().forOwner(it) }
-                .orEmpty().flatMap { listOf(it.id, it.seriesCloudId) }.toSet()
-            val toDelete = repository.getAllRemindersDirectly().filter {
-                it.isCompleted && it.cloudId !in protected
+            scopeReady.await()
+            val toDelete = RecurringOccurrenceCoordinator.mutex.withLock {
+                val protected = currentUserId?.let { database.occurrenceTransferDao().forOwner(it) }
+                    .orEmpty().flatMap { listOf(it.id, it.seriesCloudId) }.toSet()
+                val items = repository.getAllRemindersDirectly().filter {
+                    it.isCompleted && it.cloudId !in protected
+                }
+                for (item in items) repository.deleteReminder(item)
+                items
             }
-            for (item in toDelete) repository.deleteReminder(item)
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
@@ -515,14 +581,19 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun deleteReminder(reminder: Reminder) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
-                _cloudSyncState.value = CloudSyncUiState.Error("Espera a que se sincronice esta ocurrencia antes de eliminarla.")
-                return@launch
+            scopeReady.await()
+            val deletedLocally = RecurringOccurrenceCoordinator.mutex.withLock {
+                if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
+                    _uiMessages.tryEmit("Espera a que se sincronice esta ocurrencia antes de eliminarla.")
+                    return@withLock false
+                }
+                AlarmScheduler.cancel(getApplication(), reminder)
+                NotificationHelper.cancelNotification(getApplication(), reminder.id)
+                NotificationHelper.clearNotified(getApplication(), reminder.id)
+                repository.deleteReminder(reminder)
+                true
             }
-            AlarmScheduler.cancel(getApplication(), reminder)
-            NotificationHelper.cancelNotification(getApplication(), reminder.id)
-            NotificationHelper.clearNotified(getApplication(), reminder.id)
-            repository.deleteReminder(reminder)
+            if (!deletedLocally) return@launch
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank() && reminder.cloudId.isNotBlank()) {
@@ -549,58 +620,68 @@ class ReminderViewModel @JvmOverloads constructor(
         type: String = "REMINDER",
         includeOnHolidays: Boolean = true,
         imageUris: String = "",
-        playAlarmSound: Boolean = reminder.playAlarmSound
+        playAlarmSound: Boolean = reminder.playAlarmSound,
+        onResult: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
-                _cloudSyncState.value = CloudSyncUiState.Error("Espera a que se sincronice esta ocurrencia antes de editarla.")
+            scopeReady.await()
+            val updated = RecurringOccurrenceCoordinator.mutex.withLock {
+                if (RecurringOccurrenceCoordinator.isProtected(getApplication(), reminder.cloudId)) {
+                    _uiMessages.tryEmit("Espera a que se sincronice esta ocurrencia antes de editarla.")
+                    return@withLock null
+                }
+                AlarmScheduler.cancel(getApplication(), reminder)
+                NotificationHelper.cancelNotification(getApplication(), reminder.id)
+                NotificationHelper.clearNotified(getApplication(), reminder.id)
+
+                val finalTime = if (recurrenceType != "ONCE") {
+                    com.example.data.model.calculateNextOccurrence(
+                        dateTimeMillis,
+                        recurrenceType,
+                        recurrenceDaysOfWeek,
+                        recurrenceDayOfMonth,
+                        recurrenceTimes,
+                        includeOnHolidays
+                    )
+                } else {
+                    dateTimeMillis
+                }
+
+                val cloudId = reminder.cloudId.ifBlank {
+                    if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
+                        CloudSyncRepository.generateValidId()
+                    } else {
+                        ""
+                    }
+                }
+
+                val next = reminder.copy(
+                    title = title,
+                    description = description,
+                    dateTimeMillis = finalTime,
+                    category = category,
+                    isCompleted = false,
+                    recurrenceType = recurrenceType,
+                    recurrenceDaysOfWeek = recurrenceDaysOfWeek,
+                    recurrenceDayOfMonth = recurrenceDayOfMonth,
+                    recurrenceTimes = recurrenceTimes,
+                    type = type,
+                    includeOnHolidays = includeOnHolidays,
+                    imageUris = imageUris,
+                    playAlarmSound = playAlarmSound,
+                    cloudId = cloudId
+                )
+
+                repository.updateReminder(next)
+                AlarmScheduler.schedule(getApplication(), next)
+                next
+            }
+            if (updated == null) {
+                withContext(Dispatchers.Main) { onResult(false) }
                 return@launch
             }
-            AlarmScheduler.cancel(getApplication(), reminder)
-            NotificationHelper.cancelNotification(getApplication(), reminder.id)
-            NotificationHelper.clearNotified(getApplication(), reminder.id)
-
-            val finalTime = if (recurrenceType != "ONCE") {
-                com.example.data.model.calculateNextOccurrence(
-                    dateTimeMillis,
-                    recurrenceType,
-                    recurrenceDaysOfWeek,
-                    recurrenceDayOfMonth,
-                    recurrenceTimes,
-                    includeOnHolidays
-                )
-            } else {
-                dateTimeMillis
-            }
-
-            val cloudId = reminder.cloudId.ifBlank {
-                if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
-                    CloudSyncRepository.generateValidId()
-                } else {
-                    ""
-                }
-            }
-
-            val updated = reminder.copy(
-                title = title,
-                description = description,
-                dateTimeMillis = finalTime,
-                category = category,
-                isCompleted = false,
-                recurrenceType = recurrenceType,
-                recurrenceDaysOfWeek = recurrenceDaysOfWeek,
-                recurrenceDayOfMonth = recurrenceDayOfMonth,
-                recurrenceTimes = recurrenceTimes,
-                type = type,
-                includeOnHolidays = includeOnHolidays,
-                imageUris = imageUris,
-                playAlarmSound = playAlarmSound,
-                cloudId = cloudId
-            )
-
-            repository.updateReminder(updated)
-            AlarmScheduler.schedule(getApplication(), updated)
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
+            withContext(Dispatchers.Main) { onResult(true) }
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
                 cloudRepository.updateReminder(currentUserId, updated)
@@ -615,35 +696,40 @@ class ReminderViewModel @JvmOverloads constructor(
 
     fun toggleReminderCompletion(reminder: Reminder) {
         viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
             if (reminder.recurrenceType != "ONCE" && !reminder.isCompleted) {
-                _cloudSyncState.value = CloudSyncUiState.Error("Completa la ocurrencia individual, no la serie recurrente.")
+                _uiMessages.tryEmit("Completa la ocurrencia individual, no la serie recurrente.")
                 return@launch
             }
             if (RecurringOccurrenceCoordinator.setPendingCompletion(getApplication(), reminder, !reminder.isCompleted)) {
                 VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
                 return@launch
             }
-            val cloudId = reminder.cloudId.ifBlank {
-                if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
-                    CloudSyncRepository.generateValidId()
-                } else {
-                    ""
+            val updated = RecurringOccurrenceCoordinator.mutex.withLock {
+                val current = repository.getReminderById(reminder.id) ?: reminder
+                val cloudId = current.cloudId.ifBlank {
+                    if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
+                        CloudSyncRepository.generateValidId()
+                    } else {
+                        ""
+                    }
                 }
-            }
-            val updated = reminder.copy(
-                isCompleted = !reminder.isCompleted,
-                cloudId = cloudId
-            )
-            repository.updateReminder(updated)
+                val next = current.copy(
+                    isCompleted = !current.isCompleted,
+                    cloudId = cloudId
+                )
+                repository.updateReminder(next)
 
-            if (updated.isCompleted) {
-                AlarmScheduler.cancel(getApplication(), reminder)
-                NotificationHelper.cancelNotification(getApplication(), reminder.id)
-            } else {
-                NotificationHelper.clearNotified(getApplication(), reminder.id)
-                if (updated.dateTimeMillis > System.currentTimeMillis()) {
-                    AlarmScheduler.schedule(getApplication(), updated)
+                if (next.isCompleted) {
+                    AlarmScheduler.cancel(getApplication(), current)
+                    NotificationHelper.cancelNotification(getApplication(), current.id)
+                } else {
+                    NotificationHelper.clearNotified(getApplication(), current.id)
+                    if (next.dateTimeMillis > System.currentTimeMillis()) {
+                        AlarmScheduler.schedule(getApplication(), next)
+                    }
                 }
+                next
             }
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
@@ -658,6 +744,45 @@ class ReminderViewModel @JvmOverloads constructor(
         }
     }
 
+    fun resolveConflictKeepOccurrence(transferId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
+            val consumed = RecurringOccurrenceCoordinator.consumeConflictTransfer(getApplication(), transferId)
+                ?: return@launch
+            val (_, occurrence) = consumed
+            RecurringOccurrenceCoordinator.enqueue(getApplication())
+            val repo = cloudRepository
+            val uid = currentUserId
+            if (repo != null && !uid.isNullOrBlank()) {
+                if (occurrence != null) {
+                    repo.updateReminder(uid, occurrence)
+                }
+                runCatching {
+                    val latest = repo.observeReminders(uid).first()
+                    reconcileCloudBatch(latest)
+                }
+            }
+            VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
+    fun resolveConflictDiscardLocal(transferId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            scopeReady.await()
+            RecurringOccurrenceCoordinator.consumeConflictTransfer(getApplication(), transferId)
+            RecurringOccurrenceCoordinator.enqueue(getApplication())
+            val repo = cloudRepository
+            val uid = currentUserId
+            if (repo != null && !uid.isNullOrBlank()) {
+                runCatching {
+                    val latest = repo.observeReminders(uid).first()
+                    reconcileCloudBatch(latest)
+                }
+            }
+            VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
     fun checkExactAlarmPermission(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val alarmManager = getApplication<Application>().getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -669,26 +794,51 @@ class ReminderViewModel @JvmOverloads constructor(
     fun exportBackupDirectly(onComplete: (BackupResult) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val allReminders = database.reminderDao().getAllRemindersDirectly()
-                val allNotes = database.noteDao().getAllNotesDirectly()
+                scopeReady.await()
+                val (allReminders, allNotes, allTransfers, allConflicts) = RecurringOccurrenceCoordinator.mutex.withLock {
+                    val remindersSnapshot = database.reminderDao().getAllRemindersDirectly()
+                    val notesSnapshot = database.noteDao().getAllNotesDirectly()
+                    val transfersRaw = database.occurrenceTransferDao().getAllDirectly()
+                    val transfersSnapshot = if (currentUserId.isNullOrBlank()) {
+                        transfersRaw
+                    } else {
+                        transfersRaw.filter { it.ownerId == currentUserId }
+                    }
+                    val conflictsRaw = OccurrenceConflictStore.load(getApplication())
+                    val conflictsSnapshot = if (currentUserId.isNullOrBlank()) {
+                        conflictsRaw
+                    } else {
+                        conflictsRaw.filter { it.ownerId == currentUserId }
+                    }
+                    listOf(remindersSnapshot, notesSnapshot, transfersSnapshot, conflictsSnapshot)
+                }
+                @Suppress("UNCHECKED_CAST")
+                val typedReminders = allReminders as List<Reminder>
+                @Suppress("UNCHECKED_CAST")
+                val typedNotes = allNotes as List<Note>
+                @Suppress("UNCHECKED_CAST")
+                val typedTransfers = allTransfers as List<OccurrenceTransfer>
+                @Suppress("UNCHECKED_CAST")
+                val typedConflicts = allConflicts as List<OccurrenceConflict>
 
                 val now = System.currentTimeMillis()
-                val activeCount = allReminders.count {
-                    !it.isCompleted
-                }
-                val historyCount = allReminders.size - activeCount
+                val activeCount = typedReminders.count { !it.isCompleted }
+                val historyCount = typedReminders.size - activeCount
 
                 val rootObj = org.json.JSONObject()
-                rootObj.put("version", 2)
+                rootObj.put("version", 3)
                 rootObj.put("appName", "Recordatorios")
                 rootObj.put("exportDate", now)
-                rootObj.put("totalReminders", allReminders.size)
+                rootObj.put("ownerId", currentUserId ?: "")
+                rootObj.put("totalReminders", typedReminders.size)
                 rootObj.put("activeReminders", activeCount)
                 rootObj.put("historyReminders", historyCount)
-                rootObj.put("totalNotes", allNotes.size)
+                rootObj.put("totalNotes", typedNotes.size)
+                rootObj.put("totalOccurrenceTransfers", typedTransfers.size)
+                rootObj.put("totalOccurrenceConflicts", typedConflicts.size)
 
                 val remindersArray = org.json.JSONArray()
-                for (reminder in allReminders) {
+                for (reminder in typedReminders) {
                     val obj = org.json.JSONObject()
                     obj.put("title", reminder.title)
                     obj.put("description", reminder.description)
@@ -703,21 +853,59 @@ class ReminderViewModel @JvmOverloads constructor(
                     obj.put("includeOnHolidays", reminder.includeOnHolidays)
                     obj.put("imageUris", reminder.imageUris)
                     obj.put("playAlarmSound", reminder.playAlarmSound)
+                    obj.put("cloudId", reminder.cloudId)
                     remindersArray.put(obj)
                 }
                 rootObj.put("reminders", remindersArray)
 
                 val notesArray = org.json.JSONArray()
-                for (note in allNotes) {
+                for (note in typedNotes) {
                     val nObj = org.json.JSONObject()
                     nObj.put("title", note.title)
                     nObj.put("content", note.content)
                     nObj.put("category", note.category)
                     nObj.put("createdAtMillis", note.createdAtMillis)
                     nObj.put("imageUris", note.imageUris)
+                    nObj.put("cloudId", note.cloudId)
                     notesArray.put(nObj)
                 }
                 rootObj.put("notes", notesArray)
+
+                val transfersArray = org.json.JSONArray()
+                for (transfer in typedTransfers) {
+                    val tObj = org.json.JSONObject()
+                    tObj.put("id", transfer.id)
+                    tObj.put("ownerId", transfer.ownerId)
+                    tObj.put("seriesCloudId", transfer.seriesCloudId)
+                    tObj.put("dueMillis", transfer.dueMillis)
+                    tObj.put("nextMillis", transfer.nextMillis)
+                    tObj.put("hasOccurrence", transfer.hasOccurrence)
+                    tObj.put("recurrenceType", transfer.recurrenceType)
+                    tObj.put("recurrenceDaysOfWeek", transfer.recurrenceDaysOfWeek)
+                    tObj.put("recurrenceDayOfMonth", transfer.recurrenceDayOfMonth)
+                    tObj.put("recurrenceTimes", transfer.recurrenceTimes)
+                    tObj.put("includeOnHolidays", transfer.includeOnHolidays)
+                    if (transfer.completionOverride != null) {
+                        tObj.put("completionOverride", transfer.completionOverride)
+                    } else {
+                        tObj.put("completionOverride", org.json.JSONObject.NULL)
+                    }
+                    tObj.put("published", transfer.published)
+                    transfersArray.put(tObj)
+                }
+                rootObj.put("occurrenceTransfers", transfersArray)
+
+                val conflictsArray = org.json.JSONArray()
+                for (conflict in typedConflicts) {
+                    val cObj = org.json.JSONObject()
+                    cObj.put("transferId", conflict.transferId)
+                    cObj.put("seriesCloudId", conflict.seriesCloudId)
+                    cObj.put("ownerId", conflict.ownerId)
+                    cObj.put("reason", conflict.reason)
+                    cObj.put("detectedAtMillis", conflict.detectedAtMillis)
+                    conflictsArray.put(cObj)
+                }
+                rootObj.put("occurrenceConflicts", conflictsArray)
 
                 val jsonOutput = rootObj.toString(4)
 
@@ -725,12 +913,14 @@ class ReminderViewModel @JvmOverloads constructor(
                     onComplete(
                         BackupResult(
                             jsonString = jsonOutput,
-                            remindersCount = allReminders.size,
+                            remindersCount = typedReminders.size,
                             activeCount = activeCount,
                             historyCount = historyCount,
-                            notesCount = allNotes.size,
-                            remindersList = allReminders,
-                            notesList = allNotes
+                            notesCount = typedNotes.size,
+                            remindersList = typedReminders,
+                            notesList = typedNotes,
+                            pendingTransfersCount = typedTransfers.size,
+                            unresolvedConflictsCount = typedConflicts.size
                         )
                     )
                 }
@@ -790,17 +980,22 @@ class ReminderViewModel @JvmOverloads constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val remindersToImport = mutableListOf<Reminder>()
-                val notesToImport = mutableListOf<com.example.data.model.Note>()
+                scopeReady.await()
+                val rawReminders = mutableListOf<Reminder>()
+                val rawNotes = mutableListOf<Note>()
+                val transfersToImport = mutableListOf<OccurrenceTransfer>()
+                val conflictsToImport = mutableListOf<OccurrenceConflict>()
+                var backupOwnerId = ""
                 val isCloudActive = cloudRepository != null && !currentUserId.isNullOrBlank()
 
                 if (trimmed.startsWith("{")) {
                     val rootObj = org.json.JSONObject(trimmed)
+                    backupOwnerId = rootObj.optString("ownerId", "").trim()
                     val remindersArray = rootObj.optJSONArray("reminders")
                     if (remindersArray != null) {
                         for (i in 0 until remindersArray.length()) {
                             val jsonObject = remindersArray.getJSONObject(i)
-                            remindersToImport.add(
+                            rawReminders.add(
                                 Reminder(
                                     title = jsonObject.optString("title", ""),
                                     description = jsonObject.optString("description", ""),
@@ -815,7 +1010,7 @@ class ReminderViewModel @JvmOverloads constructor(
                                     includeOnHolidays = jsonObject.optBoolean("includeOnHolidays", true),
                                     imageUris = jsonObject.optString("imageUris", ""),
                                     playAlarmSound = jsonObject.optBoolean("playAlarmSound", false),
-                                    cloudId = if (isCloudActive) CloudSyncRepository.generateValidId() else ""
+                                    cloudId = jsonObject.optString("cloudId", "")
                                 )
                             )
                         }
@@ -824,14 +1019,70 @@ class ReminderViewModel @JvmOverloads constructor(
                     if (notesArray != null) {
                         for (i in 0 until notesArray.length()) {
                             val nObj = notesArray.getJSONObject(i)
-                            notesToImport.add(
-                                com.example.data.model.Note(
+                            rawNotes.add(
+                                Note(
                                     title = nObj.optString("title", ""),
                                     content = nObj.optString("content", ""),
                                     category = nObj.optString("category", "General"),
                                     createdAtMillis = nObj.optLong("createdAtMillis", System.currentTimeMillis()),
                                     imageUris = nObj.optString("imageUris", ""),
-                                    cloudId = if (isCloudActive) CloudSyncRepository.generateValidId() else ""
+                                    cloudId = nObj.optString("cloudId", "")
+                                )
+                            )
+                        }
+                    }
+                    val transfersArray = rootObj.optJSONArray("occurrenceTransfers")
+                    if (transfersArray != null) {
+                        for (i in 0 until transfersArray.length()) {
+                            val tObj = transfersArray.getJSONObject(i)
+                            val id = tObj.optString("id", "").trim()
+                            val seriesCloudId = tObj.optString("seriesCloudId", "").trim()
+                            if (id.isBlank() || seriesCloudId.isBlank()) continue
+                            val ownerId = tObj.optString("ownerId", "").trim()
+                                .ifBlank { backupOwnerId }
+                                .ifBlank { currentUserId ?: "" }
+                            val completionOverride: Boolean? =
+                                if (tObj.has("completionOverride") && !tObj.isNull("completionOverride")) {
+                                    tObj.optBoolean("completionOverride")
+                                } else {
+                                    null
+                                }
+                            transfersToImport.add(
+                                OccurrenceTransfer(
+                                    id = id,
+                                    ownerId = ownerId,
+                                    seriesCloudId = seriesCloudId,
+                                    dueMillis = tObj.optLong("dueMillis", 0L),
+                                    nextMillis = tObj.optLong("nextMillis", 0L),
+                                    hasOccurrence = tObj.optBoolean("hasOccurrence", true),
+                                    recurrenceType = tObj.optString("recurrenceType", "ONCE"),
+                                    recurrenceDaysOfWeek = tObj.optString("recurrenceDaysOfWeek", ""),
+                                    recurrenceDayOfMonth = tObj.optInt("recurrenceDayOfMonth", 0),
+                                    recurrenceTimes = tObj.optString("recurrenceTimes", ""),
+                                    includeOnHolidays = tObj.optBoolean("includeOnHolidays", true),
+                                    completionOverride = completionOverride,
+                                    published = tObj.optBoolean("published", false)
+                                )
+                            )
+                        }
+                    }
+                    val conflictsArray = rootObj.optJSONArray("occurrenceConflicts")
+                    if (conflictsArray != null) {
+                        for (i in 0 until conflictsArray.length()) {
+                            val cObj = conflictsArray.getJSONObject(i)
+                            val transferId = cObj.optString("transferId", "").trim()
+                            val seriesCloudId = cObj.optString("seriesCloudId", "").trim()
+                            if (transferId.isBlank() || seriesCloudId.isBlank()) continue
+                            val ownerId = cObj.optString("ownerId", "").trim()
+                                .ifBlank { backupOwnerId }
+                                .ifBlank { currentUserId ?: "" }
+                            conflictsToImport.add(
+                                OccurrenceConflict(
+                                    transferId = transferId,
+                                    seriesCloudId = seriesCloudId,
+                                    ownerId = ownerId,
+                                    reason = cObj.optString("reason", ""),
+                                    detectedAtMillis = cObj.optLong("detectedAtMillis", System.currentTimeMillis())
                                 )
                             )
                         }
@@ -840,7 +1091,7 @@ class ReminderViewModel @JvmOverloads constructor(
                     val jsonArray = org.json.JSONArray(trimmed)
                     for (i in 0 until jsonArray.length()) {
                         val jsonObject = jsonArray.getJSONObject(i)
-                        remindersToImport.add(
+                        rawReminders.add(
                             Reminder(
                                 title = jsonObject.optString("title", ""),
                                 description = jsonObject.optString("description", ""),
@@ -855,7 +1106,7 @@ class ReminderViewModel @JvmOverloads constructor(
                                 includeOnHolidays = jsonObject.optBoolean("includeOnHolidays", true),
                                 imageUris = jsonObject.optString("imageUris", ""),
                                 playAlarmSound = jsonObject.optBoolean("playAlarmSound", false),
-                                cloudId = if (isCloudActive) CloudSyncRepository.generateValidId() else ""
+                                cloudId = jsonObject.optString("cloudId", "")
                             )
                         )
                     }
@@ -866,22 +1117,147 @@ class ReminderViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
-                if (remindersToImport.isEmpty() && notesToImport.isEmpty()) {
+                if (rawReminders.isEmpty() && rawNotes.isEmpty() && transfersToImport.isEmpty() && conflictsToImport.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         onError("No se encontraron recordatorios ni notas válidas en la copia de seguridad.")
                     }
                     return@launch
                 }
 
-                val now = System.currentTimeMillis()
-                val scheduledReminders = database.withTransaction {
-                    val noteDao = database.noteDao()
-                    for (note in notesToImport) {
-                        noteDao.insertNote(note)
+                // Isolate foreign account backups: never allow another account's pending transfers,
+                // conflicts, or scoped records to cross into the currently signed-in Firebase account.
+                val foreignOwners = buildSet {
+                    if (!currentUserId.isNullOrBlank()) {
+                        if (backupOwnerId.isNotBlank() && backupOwnerId != currentUserId) add(backupOwnerId)
+                        transfersToImport.mapTo(this) { it.ownerId }
+                        conflictsToImport.mapTo(this) { it.ownerId }
+                        remove("")
+                        remove(currentUserId)
                     }
-                    remindersToImport.map { reminder ->
-                        val generatedId = repository.insertReminder(reminder)
-                        reminder.copy(id = generatedId.toInt())
+                }
+                if (backupOwnerId.isNotBlank() && !currentUserId.isNullOrBlank() && backupOwnerId != currentUserId) {
+                    RecurringOccurrenceCoordinator.mutex.withLock {
+                        val transferDao = database.occurrenceTransferDao()
+                        for (transfer in transfersToImport) {
+                            transferDao.insert(transfer)
+                        }
+                        for (conflict in conflictsToImport) {
+                            OccurrenceConflictStore.record(getApplication(), conflict)
+                        }
+                    }
+                    AccountSwitchGuard.stashForeignBackupItems(
+                        getApplication(),
+                        backupOwnerId,
+                        rawReminders,
+                        rawNotes
+                    )
+                    withContext(Dispatchers.Main) {
+                        onSuccess(rawReminders.size, rawNotes.size)
+                    }
+                    return@launch
+                }
+
+                val foreignProtectedByOwner = mutableMapOf<String, MutableSet<String>>()
+                for (t in transfersToImport) {
+                    if (t.ownerId in foreignOwners) {
+                        foreignProtectedByOwner.getOrPut(t.ownerId) { mutableSetOf() }.apply {
+                            add(t.id)
+                            add(t.seriesCloudId)
+                        }
+                    }
+                }
+                for (c in conflictsToImport) {
+                    if (c.ownerId in foreignOwners) {
+                        foreignProtectedByOwner.getOrPut(c.ownerId) { mutableSetOf() }.apply {
+                            add(c.transferId)
+                            add(c.seriesCloudId)
+                        }
+                    }
+                }
+
+                val stashedForeignByOwner = mutableMapOf<String, MutableList<Reminder>>()
+                val activeRemindersInput = mutableListOf<Reminder>()
+                for (r in rawReminders) {
+                    val matchedOwner = foreignProtectedByOwner.entries
+                        .firstOrNull { r.cloudId.isNotBlank() && r.cloudId in it.value }
+                        ?.key
+                    if (matchedOwner != null) {
+                        stashedForeignByOwner.getOrPut(matchedOwner) { mutableListOf() }.add(r)
+                    } else {
+                        activeRemindersInput.add(r)
+                    }
+                }
+                for ((foreignOwner, items) in stashedForeignByOwner) {
+                    AccountSwitchGuard.stashForeignBackupItems(
+                        getApplication(),
+                        foreignOwner,
+                        items,
+                        emptyList()
+                    )
+                }
+
+                val protectedIds = (transfersToImport.flatMap { listOf(it.id, it.seriesCloudId) } +
+                    conflictsToImport.flatMap { listOf(it.transferId, it.seriesCloudId) }).toSet()
+                val canPreserveCloudIds = currentUserId == null || backupOwnerId.isBlank() || backupOwnerId == currentUserId
+
+                val now = System.currentTimeMillis()
+                val scheduledReminders = mutableListOf<Reminder>()
+                val uploadedNotes = mutableListOf<Note>()
+
+                RecurringOccurrenceCoordinator.mutex.withLock {
+                    database.withTransaction {
+                        val noteDao = database.noteDao()
+                        val reminderDao = database.reminderDao()
+                        val transferDao = database.occurrenceTransferDao()
+
+                        for (note in rawNotes) {
+                            val preservedId = if (canPreserveCloudIds && note.cloudId.isNotBlank()) {
+                                if (noteDao.getNoteByCloudId(note.cloudId) == null) note.cloudId else CloudSyncRepository.generateValidId()
+                            } else if (isCloudActive) {
+                                CloudSyncRepository.generateValidId()
+                            } else {
+                                ""
+                            }
+                            val toInsert = note.copy(cloudId = preservedId)
+                            noteDao.insertNote(toInsert)
+                            uploadedNotes.add(toInsert)
+                        }
+
+                        for (reminder in activeRemindersInput) {
+                            if (reminder.cloudId.isNotBlank() &&
+                                reminder.cloudId in protectedIds &&
+                                reminderDao.getReminderByCloudId(reminder.cloudId) != null
+                            ) {
+                                continue
+                            }
+                            val preservedId = if (canPreserveCloudIds && reminder.cloudId.isNotBlank()) {
+                                if (reminderDao.getReminderByCloudId(reminder.cloudId) == null) {
+                                    reminder.cloudId
+                                } else {
+                                    CloudSyncRepository.generateValidId()
+                                }
+                            } else if (isCloudActive) {
+                                CloudSyncRepository.generateValidId()
+                            } else {
+                                ""
+                            }
+                            val toInsert = reminder.copy(cloudId = preservedId)
+                            val generatedId = repository.insertReminder(toInsert)
+                            scheduledReminders.add(toInsert.copy(id = generatedId.toInt()))
+                        }
+
+                        for (transfer in transfersToImport) {
+                            transferDao.insert(transfer)
+                        }
+                    }
+
+                    for (conflict in conflictsToImport) {
+                        OccurrenceConflictStore.record(getApplication(), conflict)
+                    }
+                    if (currentUserId == null && backupOwnerId.isNotBlank() &&
+                        AccountSwitchGuard.activeCloudUid(getApplication()) == null
+                    ) {
+                        AccountSwitchGuard.setActiveCloudUid(getApplication(), backupOwnerId)
                     }
                 }
 
@@ -889,21 +1265,31 @@ class ReminderViewModel @JvmOverloads constructor(
                     if (!scheduledReminder.isCompleted && scheduledReminder.dateTimeMillis > now) {
                         AlarmScheduler.schedule(getApplication(), scheduledReminder)
                     }
-                    if (isCloudActive && scheduledReminder.cloudId.isNotBlank()) {
-                        cloudRepository?.createReminder(currentUserId!!, scheduledReminder, scheduledReminder.cloudId)
-                    }
                 }
+                com.example.receiver.BootReceiver.checkMissedAndScheduleReminders(
+                    getApplication(),
+                    forceReschedule = false
+                )
+                RecurringOccurrenceCoordinator.enqueue(getApplication())
+                VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
+
                 if (isCloudActive) {
-                    for (note in notesToImport) {
-                        if (note.cloudId.isNotBlank()) {
-                            cloudRepository?.createNote(currentUserId!!, note, note.cloudId)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        for (scheduledReminder in scheduledReminders) {
+                            if (scheduledReminder.cloudId.isNotBlank() && scheduledReminder.cloudId !in protectedIds) {
+                                cloudRepository?.createReminder(currentUserId!!, scheduledReminder, scheduledReminder.cloudId)
+                            }
+                        }
+                        for (note in uploadedNotes) {
+                            if (note.cloudId.isNotBlank()) {
+                                cloudRepository?.createNote(currentUserId!!, note, note.cloudId)
+                            }
                         }
                     }
                 }
-                VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
                 withContext(Dispatchers.Main) {
-                    onSuccess(remindersToImport.size, notesToImport.size)
+                    onSuccess(scheduledReminders.size + stashedForeignByOwner.values.sumOf { it.size }, uploadedNotes.size)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {

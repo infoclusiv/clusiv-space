@@ -16,8 +16,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -61,6 +63,8 @@ fun ReminderApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = context as? androidx.activity.ComponentActivity
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val occurrenceConflicts by viewModel.occurrenceConflicts.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var currentEditReminder by remember { mutableStateOf<Reminder?>(null) }
     var isAddingReminder by remember { mutableStateOf(false) }
@@ -123,6 +127,16 @@ fun ReminderApp(
 
     var currentEditNote by remember { mutableStateOf<Note?>(null) }
     var isAddingNote by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.uiMessages.collect { message ->
+            if (isAddingReminder || currentEditReminder != null || isAddingNote || currentEditNote != null) {
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
 
     var hasNotificationPermission by remember { mutableStateOf(true) }
     var hasExactAlarmPermission by remember { mutableStateOf(true) }
@@ -224,7 +238,14 @@ fun ReminderApp(
                         type,
                         includeOnHolidays,
                         imageUris,
-                        playAlarmSound
+                        playAlarmSound,
+                        onResult = { saved ->
+                            if (saved) {
+                                isAddingReminder = false
+                                startAddingWithVoice = false
+                                currentEditReminder = null
+                            }
+                        }
                     )
                 } else {
                     viewModel.addReminder(
@@ -241,10 +262,10 @@ fun ReminderApp(
                         imageUris,
                         playAlarmSound
                     )
+                    isAddingReminder = false
+                    startAddingWithVoice = false
+                    currentEditReminder = null
                 }
-                isAddingReminder = false
-                startAddingWithVoice = false
-                currentEditReminder = null
             }
         )
     } else if (isAddingNote || currentEditNote != null) {
@@ -266,6 +287,7 @@ fun ReminderApp(
         )
     } else {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 if (isSearchActive) {
                     TopAppBar(
@@ -710,6 +732,95 @@ fun ReminderApp(
                                                 fontSize = 11.sp,
                                                 color = Color(0xFF5D4037)
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (occurrenceConflicts.isNotEmpty()) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 220.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = 8.dp)
+                                        .testTag("occurrence_conflict_list")
+                                ) {
+                                    occurrenceConflicts.forEach { conflict ->
+                                        val matchingLocal = remember(reminders, conflict.transferId, conflict.seriesCloudId) {
+                                            reminders.find { it.cloudId == conflict.transferId }
+                                                ?: reminders.find { it.cloudId == conflict.seriesCloudId }
+                                        }
+                                        Card(
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = Color(0xFFFFEBEE)
+                                            ),
+                                            border = BorderStroke(1.dp, Color(0xFFEF9A9A)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("occurrence_conflict_card_${conflict.transferId}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.SyncProblem,
+                                                        contentDescription = "Conflicto de sincronización",
+                                                        tint = Color(0xFFC62828),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                    Text(
+                                                        text = matchingLocal?.title?.let { "Conflicto en \"$it\"" }
+                                                            ?: "Conflicto de sincronización",
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFB71C1C)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = conflict.reason,
+                                                    fontSize = 12.sp,
+                                                    color = Color(0xFF5D1F1A)
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = { viewModel.resolveConflictDiscardLocal(conflict.transferId) },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        border = BorderStroke(1.dp, Color(0xFFC62828)),
+                                                        colors = ButtonDefaults.outlinedButtonColors(
+                                                            contentColor = Color(0xFFC62828)
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .testTag("conflict_discard_button_${conflict.transferId}")
+                                                    ) {
+                                                        Text("Usar nube", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                    }
+                                                    Button(
+                                                        onClick = { viewModel.resolveConflictKeepOccurrence(conflict.transferId) },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = Color(0xFFC62828),
+                                                            contentColor = Color.White
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .testTag("conflict_keep_button_${conflict.transferId}")
+                                                    ) {
+                                                        Text("Conservar local", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

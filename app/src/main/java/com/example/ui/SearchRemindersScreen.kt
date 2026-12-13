@@ -92,11 +92,7 @@ fun SearchRemindersScreen(
         var history = 0
         val indexed = ArrayList<IndexedReminder>(reminders.size)
         for (reminder in reminders) {
-            val isHist = if (reminder.type == "TASK") {
-                reminder.isCompleted
-            } else {
-                reminder.isCompleted || reminder.dateTimeMillis <= currentTimeMillis
-            }
+            val isHist = reminder.isCompleted
             if (isHist) history++ else upcoming++
             indexed.add(
                 IndexedReminder(

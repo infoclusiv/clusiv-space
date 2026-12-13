@@ -1,0 +1,6 @@
+{
+  "name": "Recordatorios",
+  "description": "Una aplicación para programar y recibir recordatorios personalizados en la fecha y hora exactas mediante notificaciones del sistema.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

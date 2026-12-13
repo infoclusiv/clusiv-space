@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "CloudReminder": {
+      "title": "CloudReminder",
+      "description": "A scheduled reminder or task synchronized in real time between Android and PC.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Reminder or task title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional detailed description."
+        },
+        "dateTimeMillis": {
+          "type": "integer",
+          "description": "Scheduled epoch timestamp in milliseconds."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion state."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category label (e.g. General, Trabajo)."
+        },
+        "recurrenceType": {
+          "type": "string",
+          "enum": ["ONCE", "DAILY", "WEEKLY", "MONTHLY"],
+          "description": "Recurrence pattern."
+        },
+        "recurrenceDaysOfWeek": {
+          "type": "string",
+          "description": "Comma-separated Calendar day-of-week integers."
+        },
+        "recurrenceDayOfMonth": {
+          "type": "integer",
+          "description": "Day of month for monthly recurrence (0..31)."
+        },
+        "recurrenceTimes": {
+          "type": "string",
+          "description": "Comma-separated HH:mm or day-HH:mm recurrence times."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["REMINDER", "TASK"],
+          "description": "Whether item is a time-based reminder or a task."
+        },
+        "includeOnHolidays": {
+          "type": "boolean",
+          "description": "Whether reminder fires on Colombian holidays."
+        },
+        "playAlarmSound": {
+          "type": "boolean",
+          "description": "Whether notification uses alarm sound."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "dateTimeMillis",
+        "completed",
+        "category",
+        "recurrenceType",
+        "recurrenceDaysOfWeek",
+        "recurrenceDayOfMonth",
+        "recurrenceTimes",
+        "type",
+        "includeOnHolidays",
+        "playAlarmSound",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudNote": {
+      "title": "CloudNote",
+      "description": "A user note synchronized in real time between Android and PC.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Note title (may be empty)."
+        },
+        "content": {
+          "type": "string",
+          "description": "Note body content."
+        },
+        "category": {
+          "type": "string",
+          "description": "Note category label."
+        },
+        "createdAtMillis": {
+          "type": "integer",
+          "description": "Client display creation epoch millis."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "content",
+        "category",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/CloudReminder" },
+      "description": "User-owned reminders and tasks collection."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CloudNote" },
+      "description": "User-owned notes collection."
+    }
+  }
+}

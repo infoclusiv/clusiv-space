@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_card_surface">#FF14192B</color>
+    <color name="widget_card_stroke">#FF283354</color>
+    <color name="widget_title_text">#FFF4F6FF</color>
+    <color name="widget_subtitle_text">#FFA6B0D6</color>
+    <color name="widget_accent_text">#FF8E96FF</color>
+    <color name="widget_badge_surface">#FF1E2642</color>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <!-- Outer soft halo -->
+    <path
+        android:fillColor="#265B63F6"
+        android:pathData="M36,6 A30,30 0 1,1 35.9,6 Z" />
+    <!-- Vibrant circular mic icon -->
+    <path
+        android:pathData="M36,10 A26,26 0 1,1 35.9,10 Z"
+        android:strokeWidth="1.5"
+        android:strokeColor="#55FFFFFF">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="62"
+                android:endY="62"
+                android:startX="10"
+                android:startY="10"
+                android:type="linear">
+                <item
+                    android:color="#FF6E77FF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF434CE6"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp white mic -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,39.5c2.21,0 4,-1.79 4,-4v-8c0,-2.21 -1.79,-4 -4,-4s-4,1.79 -4,4v8c0,2.21 1.79,4 4,4z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42.7,35.5c0,3.68 -2.99,6.67 -6.7,6.67s-6.7,-2.99 -6.7,-6.67h-2.67c0,4.71 3.48,8.57 8,9.23V49h2.67v-4.27c4.52,-0.66 8,-4.52 8,-9.23h-2.6z" />
+</vector>

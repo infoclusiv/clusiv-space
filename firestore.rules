@@ -1,0 +1,157 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidReminder(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 300 &&
+             data.description is string &&
+             data.description.size() <= 2000 &&
+             data.dateTimeMillis is int &&
+             data.completed is bool &&
+             data.category is string &&
+             data.category.size() >= 1 &&
+             data.category.size() <= 100 &&
+             data.recurrenceType in ['ONCE', 'DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.recurrenceDaysOfWeek is string &&
+             data.recurrenceDaysOfWeek.size() <= 50 &&
+             data.recurrenceDayOfMonth is int &&
+             data.recurrenceDayOfMonth >= 0 &&
+             data.recurrenceDayOfMonth <= 31 &&
+             data.recurrenceTimes is string &&
+             data.recurrenceTimes.size() <= 500 &&
+             data.type in ['REMINDER', 'TASK'] &&
+             data.includeOnHolidays is bool &&
+             data.playAlarmSound is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidNote(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() <= 300 &&
+             data.content is string &&
+             data.content.size() <= 10000 &&
+             data.category is string &&
+             data.category.size() >= 1 &&
+             data.category.size() <= 100 &&
+             data.createdAtMillis is int &&
+             data.createdAtMillis >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'description', 'dateTimeMillis',
+                           'completed', 'category', 'recurrenceType',
+                           'recurrenceDaysOfWeek', 'recurrenceDayOfMonth',
+                           'recurrenceTimes', 'type', 'includeOnHolidays',
+                           'playAlarmSound', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'dateTimeMillis',
+                           'completed', 'category', 'recurrenceType',
+                           'recurrenceDaysOfWeek', 'recurrenceDayOfMonth',
+                           'recurrenceTimes', 'type', 'includeOnHolidays',
+                           'playAlarmSound', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidReminder(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         isValidReminder(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'completed', 'dateTimeMillis', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'dateTimeMillis', 'completed',
+                             'category', 'recurrenceType', 'recurrenceDaysOfWeek',
+                             'recurrenceDayOfMonth', 'recurrenceTimes', 'type',
+                             'includeOnHolidays', 'playAlarmSound', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'content', 'category',
+                           'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'content', 'category',
+                           'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidNote(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(noteId) &&
+                         isValidNote(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'content', 'category', 'createdAtMillis', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+    }
+  }
+}

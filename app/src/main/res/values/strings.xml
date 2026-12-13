@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Recordatorios</string>
+    <string name="widget_voice_label">Recordatorio por voz</string>
+    <string name="widget_voice_description">Pulsa el ícono del micrófono para abrir la grabación al instante y crear un recordatorio por voz.</string>
+    <string name="widget_voice_short_title">Nota de voz</string>
+    <string name="widget_voice_subtitle">Toca y habla</string>
+    <string name="widget_voice_cd">Crear recordatorio por nota de voz</string>
+</resources>

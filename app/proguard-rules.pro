@@ -22,3 +22,16 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 
+# WorkManager 2.9 persists class names in its database and instantiates these
+# types by reflection. Release logcat showed:
+# "Could not create Input Merger androidx.work.OverwritingInputMerger".
+# Preserve class names and public constructors, not just annotations.
+-keep class androidx.work.OverwritingInputMerger {
+    public <init>();
+}
+-keep class androidx.work.ArrayCreatingInputMerger {
+    public <init>();
+}
+-keep class com.example.worker.OccurrenceSyncWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}

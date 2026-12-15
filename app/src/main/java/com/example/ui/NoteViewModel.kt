@@ -146,7 +146,11 @@ class NoteViewModel @JvmOverloads constructor(
                 }
             }
         }
-        _cloudSyncState.value = CloudSyncUiState.Active(System.currentTimeMillis())
+        if (!batch.isFromCache && !batch.hasPendingWrites) {
+            _cloudSyncState.value = CloudSyncUiState.Active(System.currentTimeMillis())
+        } else if (_cloudSyncState.value !is CloudSyncUiState.Error) {
+            _cloudSyncState.value = CloudSyncUiState.Syncing
+        }
     }
 
     fun syncNow() {

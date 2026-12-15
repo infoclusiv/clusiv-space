@@ -17,6 +17,10 @@ interface OccurrenceTransferDao {
     @Query("SELECT * FROM occurrence_transfers WHERE ownerId = :uid ORDER BY dueMillis ASC, id ASC")
     suspend fun forOwner(uid: String): List<OccurrenceTransfer>
 
+    // Includes published transfers until the server snapshot acknowledges them.
+    @Query("SELECT COUNT(*) FROM occurrence_transfers WHERE ownerId = :uid")
+    fun observeUnacknowledgedCount(uid: String): kotlinx.coroutines.flow.Flow<Int>
+
     @Query("SELECT * FROM occurrence_transfers WHERE id = :id LIMIT 1")
     suspend fun get(id: String): OccurrenceTransfer?
 

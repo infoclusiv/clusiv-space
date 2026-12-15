@@ -386,7 +386,7 @@ fun ReminderApp(
                                     }
                                 }
                                 Text(
-                                    text = if (selectedTab == "Notas") "Notas" else "Recordatorios",
+                                    text = if (selectedTab == "Notas") "Notas" else context.getString(com.example.R.string.app_name),
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 20.sp,
                                     color = Color(0xFF1D1B20)

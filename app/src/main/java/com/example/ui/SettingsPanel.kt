@@ -661,6 +661,14 @@ fun SettingsPanel(
             val lastSyncTime by viewModel.lastSyncTimeFlow.collectAsStateWithLifecycle()
             val isSyncing by viewModel.isSyncingFlow.collectAsStateWithLifecycle()
             val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+            val pendingTransfers by viewModel.unacknowledgedOccurrenceCount.collectAsStateWithLifecycle()
+            val conflicts by viewModel.occurrenceConflicts.collectAsStateWithLifecycle()
+            val noteSyncState = noteViewModel?.cloudSyncState?.collectAsStateWithLifecycle()?.value
+            val hasSyncError = cloudSyncState is CloudSyncUiState.Error ||
+                noteSyncState is CloudSyncUiState.Error || conflicts.isNotEmpty()
+            val awaitingConfirmation = isSyncing || pendingTransfers == null ||
+                (pendingTransfers ?: 0) > 0 || cloudSyncState is CloudSyncUiState.Syncing ||
+                noteSyncState is CloudSyncUiState.Syncing
 
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("cloud_sync_card"),
@@ -683,30 +691,31 @@ fun SettingsPanel(
                             color = Color(0xFF6750A4),
                             letterSpacing = 1.sp
                         )
-                        val isCloudActive = cloudSyncState is CloudSyncUiState.Active || cloudSyncState is CloudSyncUiState.Syncing
+                        val hasConfirmedReads = cloudSyncState is CloudSyncUiState.Active &&
+                            (noteSyncState == null || noteSyncState is CloudSyncUiState.Active)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = when (cloudSyncState) {
-                                is CloudSyncUiState.Active -> Color(0xFFE2F3E7)
-                                is CloudSyncUiState.Syncing -> Color(0xFFEADDFF)
-                                is CloudSyncUiState.Error -> MaterialTheme.colorScheme.errorContainer
-                                CloudSyncUiState.Idle -> Color(0xFFE0E0E0)
+                            color = when {
+                                hasSyncError -> MaterialTheme.colorScheme.errorContainer
+                                awaitingConfirmation -> Color(0xFFEADDFF)
+                                hasConfirmedReads -> Color(0xFFE2F3E7)
+                                else -> Color(0xFFE0E0E0)
                             }
                         ) {
                             Text(
-                                text = when (cloudSyncState) {
-                                    is CloudSyncUiState.Active -> "En tiempo real"
-                                    is CloudSyncUiState.Syncing -> "Sincronizando"
-                                    is CloudSyncUiState.Error -> "Con error"
-                                    CloudSyncUiState.Idle -> if (isCloudActive) "Activa" else "Local"
+                                text = when {
+                                    hasSyncError -> "Revisar"
+                                    awaitingConfirmation -> "Por confirmar"
+                                    hasConfirmedReads -> "Lectura confirmada"
+                                    else -> "Sin confirmar"
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = when (cloudSyncState) {
-                                    is CloudSyncUiState.Active -> Color(0xFF1E6F38)
-                                    is CloudSyncUiState.Syncing -> Color(0xFF21005D)
-                                    is CloudSyncUiState.Error -> MaterialTheme.colorScheme.onErrorContainer
-                                    CloudSyncUiState.Idle -> Color(0xFF49454F)
+                                color = when {
+                                    hasSyncError -> MaterialTheme.colorScheme.onErrorContainer
+                                    awaitingConfirmation -> Color(0xFF21005D)
+                                    hasConfirmedReads -> Color(0xFF1E6F38)
+                                    else -> Color(0xFF49454F)
                                 },
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
@@ -753,7 +762,7 @@ fun SettingsPanel(
                     }
 
                     Text(
-                        text = "Tus recordatorios, tareas y notas se sincronizan automáticamente en la nube con tu cuenta de Google. Al abrir tu panel web en el PC con esta misma cuenta verás todo al instante.",
+                        text = "Tus recordatorios, tareas y notas se sincronizan con tu cuenta de Google. Los cambios pueden quedar pendientes hasta que se confirme su recepción en la nube.",
                         fontSize = 13.sp,
                         color = Color(0xFF49454F)
                     )
@@ -766,12 +775,38 @@ fun SettingsPanel(
                         )
                     }
 
+                    if (noteSyncState is CloudSyncUiState.Error) {
+                        Text(
+                            text = "Notas: " + noteSyncState.message,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    Text(
+                        text = pendingTransfers?.let { "Transferencias recurrentes por confirmar: $it" }
+                            ?: "Consultando transferencias recurrentes…",
+                        fontSize = 12.sp,
+                        color = Color(0xFF49454F)
+                    )
+                    if (conflicts.isNotEmpty()) {
+                        Text(
+                            text = "Conflictos pendientes: ${conflicts.size}. Los cambios se conservan localmente.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        conflicts.take(3).forEach { conflict ->
+                            Text(text = conflict.reason, fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
                     if (lastSyncTime > 0L) {
                         val formattedLastSync = remember(lastSyncTime) {
                             DateFormatters.formatDateTimeSeconds(lastSyncTime)
                         }
                         Text(
-                            text = "Última sincronización: $formattedLastSync",
+                            text = "Última lectura confirmada de recordatorios: $formattedLastSync",
                             fontSize = 11.sp,
                             color = Color.Gray,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic

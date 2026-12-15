@@ -104,6 +104,12 @@ class ReminderViewModel @JvmOverloads constructor(
     private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val uiMessages: SharedFlow<String> = _uiMessages.asSharedFlow()
 
+    val unacknowledgedOccurrenceCount: StateFlow<Int?> =
+        (currentUserId?.takeIf { it.isNotBlank() }?.let { uid ->
+            database.occurrenceTransferDao().observeUnacknowledgedCount(uid).map<Int, Int?> { it }
+        } ?: kotlinx.coroutines.flow.flowOf<Int?>(0))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     val occurrenceConflicts: StateFlow<List<OccurrenceConflict>> = OccurrenceConflictStore.conflicts
         .map { list ->
             val uid = currentUserId
@@ -307,6 +313,14 @@ class ReminderViewModel @JvmOverloads constructor(
             VoiceReminderWidgetProvider.updateAllWidgets(app)
         }
 
+        // A cached or locally pending snapshot is not a server confirmation.
+        if (batch.isFromCache || batch.hasPendingWrites) {
+            if (_cloudSyncState.value !is CloudSyncUiState.Error) {
+                _cloudSyncState.value = CloudSyncUiState.Syncing
+            }
+            return
+        }
+        if (currentUserId == null || AccountSwitchGuard.activeCloudUid(app) != currentUserId) return
         val syncCompletedAt = System.currentTimeMillis()
         lastSyncTime = syncCompletedAt
         lastSyncTimeFlow.value = syncCompletedAt
@@ -331,24 +345,20 @@ class ReminderViewModel @JvmOverloads constructor(
         }
         if (isSyncingFlow.value) return
         isSyncingFlow.value = true
-        _cloudSyncState.value = CloudSyncUiState.Syncing
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 scopeReady.await()
                 RecurringOccurrenceCoordinator.enqueue(getApplication())
                 syncLocalUnsyncedReminders(uid, repo, awaitUpload = true)
-                val now = System.currentTimeMillis()
-                lastSyncTime = now
-                lastSyncTimeFlow.value = now
-                getApplication<Application>().getSharedPreferences("sync_prefs", Context.MODE_PRIVATE)
-                    .edit()
-                    .putLong("sync_last_success", now)
-                    .apply()
-                _cloudSyncState.value = CloudSyncUiState.Active(now)
+                val pending = database.occurrenceTransferDao().forOwner(uid).size
+                // enqueue() is asynchronous; even a zero count is not proof that
+                // every reminder/note write has reached the server.
                 isSyncingFlow.value = false
                 withContext(Dispatchers.Main) {
-                    onComplete(true, "Sincronización en la nube actualizada.")
+                    onComplete(false, if (pending > 0)
+                        "Sincronización solicitada. $pending transferencias por confirmar."
+                    else "Sincronización solicitada. Consulta el estado de la conexión.")
                 }
             } catch (e: CancellationException) {
                 isSyncingFlow.value = false

@@ -139,7 +139,7 @@ class ReminderViewModel @JvmOverloads constructor(
             }
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
-                startCloudSync(prefs)
+                startCloudSync()
             } else if (currentUserId.isNullOrBlank()) {
                 val existing = repository.getAllRemindersDirectly()
                 if (existing.isEmpty() && !prefs.getBoolean("initial_seed_done_v1", false)) {
@@ -156,7 +156,7 @@ class ReminderViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun startCloudSync(prefs: android.content.SharedPreferences) {
+    private suspend fun startCloudSync() {
         val repo = cloudRepository ?: return
         val uid = currentUserId ?: return
         _cloudSyncState.value = CloudSyncUiState.Syncing
@@ -165,29 +165,12 @@ class ReminderViewModel @JvmOverloads constructor(
         syncLocalUnsyncedReminders(uid, repo, awaitUpload = false)
         RecurringOccurrenceCoordinator.enqueue(getApplication())
 
-        // 2. Check initial cloud snapshot before deciding whether to seed sample reminders
-        val seedKey = AccountSwitchGuard.seedDoneKey(uid)
-        if (!prefs.getBoolean(seedKey, false)) {
-            val localCount = repository.getAllRemindersDirectly().size
-            if (localCount == 0) {
-                try {
-                    val firstBatch = repo.observeReminders(uid).first()
-                    if (firstBatch.items.isEmpty()) {
-                        seedInitialReminders()
-                        syncLocalUnsyncedReminders(uid, repo, awaitUpload = false)
-                    }
-                    prefs.edit().putBoolean(seedKey, true).apply()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Snapshot listener below handles error state cleanly
-                }
-            } else {
-                prefs.edit().putBoolean(seedKey, true).apply()
-            }
-        }
+        // Never seed demo data into a signed-in account. An empty initial
+        // Firestore snapshot may only represent a cold or offline cache.
+        // The authenticated listener below is the source of cloud records.
+        // Local-only initialization is unchanged.
 
-        // 3. Attach real-time Firestore snapshot listener
+        // Attach real-time Firestore snapshot listener
         cloudSyncJob?.cancel()
         cloudSyncJob = viewModelScope.launch(Dispatchers.IO) {
             repo.observeReminders(uid)

@@ -59,11 +59,11 @@ fun VoiceReminderBanner(
 
     val containerBrush = if (isActiveCapture) {
         Brush.linearGradient(
-            colors = listOf(Color(0xFF4F378B), Color(0xFF6750A4))
+            colors = listOf(Color(0xFF2548AC), SpaceBlue)
         )
     } else {
         Brush.linearGradient(
-            colors = listOf(Color(0xFFF3EDF7), Color(0xFFEADDFF))
+            colors = listOf(SpaceMist, SpaceIce)
         )
     }
 
@@ -74,7 +74,7 @@ fun VoiceReminderBanner(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isActiveCapture) Color(0xFFD0BCFF) else Color(0xFFD0BCFF).copy(alpha = 0.8f)
+            color = if (isActiveCapture) Color(0xFF88DFFF) else Color(0xFF88DFFF).copy(alpha = 0.8f)
         ),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isActiveCapture) 4.dp else 1.dp)
@@ -111,7 +111,7 @@ fun VoiceReminderBanner(
                             },
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isActiveCapture) Color.White else Color(0xFF21005D)
+                            color = if (isActiveCapture) Color.White else Color(0xFF153B85)
                         )
                         Text(
                             text = when {
@@ -121,7 +121,7 @@ fun VoiceReminderBanner(
                                 else -> "Dicta libremente y OpenRouter completará todos los campos."
                             },
                             fontSize = 11.5.sp,
-                            color = if (isActiveCapture) Color.White.copy(alpha = 0.85f) else Color(0xFF49454F)
+                            color = if (isActiveCapture) Color.White.copy(alpha = 0.85f) else SpaceSlate
                         )
                     }
                 }
@@ -164,7 +164,7 @@ fun VoiceReminderBanner(
                         Button(
                             onClick = onStartVoiceClick,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF6750A4),
+                                containerColor = SpaceBlue,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(12.dp),
@@ -209,7 +209,7 @@ fun VoiceReminderBanner(
                             Icon(
                                 imageVector = if (isAiInterpreting) Icons.Default.AutoAwesome else Icons.Default.GraphicEq,
                                 contentDescription = null,
-                                tint = Color(0xFFEADDFF),
+                                tint = SpaceIce,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -230,7 +230,7 @@ fun VoiceReminderBanner(
                                 onClick = onCancelVoiceClick,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
-                                Text("Cancelar", color = Color(0xFFEADDFF), fontSize = 11.sp)
+                                Text("Cancelar", color = SpaceIce, fontSize = 11.sp)
                             }
                         }
                     }
@@ -251,7 +251,7 @@ fun VoiceReminderBanner(
                             ) {
                                 Text(
                                     text = "¿Problemas? Usar dictado de Google",
-                                    color = Color(0xFFEADDFF),
+                                    color = SpaceIce,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -322,14 +322,14 @@ fun VoiceReminderBanner(
                             Icon(
                                 imageVector = if (lastDraft.poweredByAi) Icons.Default.AutoAwesome else Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = if (lastDraft.poweredByAi) Color(0xFF6750A4) else Color(0xFF2E7D32),
+                                tint = if (lastDraft.poweredByAi) SpaceBlue else Color(0xFF2E7D32),
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "Dictado: \"${lastDraft.rawTranscript}\"",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFF21005D),
+                                color = Color(0xFF153B85),
                                 maxLines = 2
                             )
                         }
@@ -338,7 +338,7 @@ fun VoiceReminderBanner(
                             Spacer(modifier = Modifier.height(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF6750A4).copy(alpha = 0.12f)
+                                color = SpaceBlue.copy(alpha = 0.12f)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -347,7 +347,7 @@ fun VoiceReminderBanner(
                                     Icon(
                                         imageVector = Icons.Default.AutoAwesome,
                                         contentDescription = null,
-                                        tint = Color(0xFF4F378B),
+                                        tint = Color(0xFF2548AC),
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -359,7 +359,7 @@ fun VoiceReminderBanner(
                                         text = "Interpretado con OpenRouter ($modelLabel)",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF4F378B)
+                                        color = Color(0xFF2548AC)
                                     )
                                 }
                             }
@@ -401,7 +401,7 @@ fun VoiceReminderBanner(
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = Color.White.copy(alpha = 0.85f),
-                                        border = BorderStroke(1.dp, Color(0xFFD0BCFF))
+                                        border = BorderStroke(1.dp, Color(0xFF88DFFF))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -410,7 +410,7 @@ fun VoiceReminderBanner(
                                             Icon(
                                                 imageVector = Icons.Default.AutoAwesome,
                                                 contentDescription = null,
-                                                tint = Color(0xFF6750A4),
+                                                tint = SpaceBlue,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -418,7 +418,7 @@ fun VoiceReminderBanner(
                                                 text = tag,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFF21005D)
+                                                color = Color(0xFF153B85)
                                             )
                                         }
                                     }
@@ -461,7 +461,7 @@ private fun PulsingMicBadge(
             .size(44.dp)
             .scale(dynamicScale)
             .background(
-                color = if (isListening || isProcessing) Color.White.copy(alpha = 0.22f) else Color(0xFF6750A4),
+                color = if (isListening || isProcessing) Color.White.copy(alpha = 0.22f) else SpaceBlue,
                 shape = CircleShape
             ),
         contentAlignment = Alignment.Center

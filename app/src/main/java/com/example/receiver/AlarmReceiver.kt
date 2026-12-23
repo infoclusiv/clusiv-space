@@ -1,5 +1,7 @@
 package com.example.receiver
 
+import com.example.data.model.completedAt
+import com.example.data.model.afterDays
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,14 +45,17 @@ class AlarmReceiver : BroadcastReceiver() {
                         if (reminder.cloudId.isNotBlank() && uid != null && activeScope != null && activeScope != uid) {
                             return@launch
                         }
-                        val updated = reminder.copy(isCompleted = true)
+                        if (reminder.afterDays > 0 && reminder.dateTimeMillis > System.currentTimeMillis()) return@launch
+                        val updated = reminder.completedAt(System.currentTimeMillis())
                         dao.updateReminder(updated)
                         if (uid != null && updated.cloudId.isNotBlank()) {
                             // Firestore queues ordinary status writes offline; do not hold the broadcast open.
-                            CloudSyncRepository(app).queueCompletion(uid, updated.cloudId, true)
+                            CloudSyncRepository(app).queueCompletion(uid, updated.cloudId, updated.isCompleted, updated.dateTimeMillis.takeUnless { updated.isCompleted })
                         }
                     }
-                    AlarmScheduler.cancel(app, reminder)
+                    if (reminder.afterDays > 0) {
+                        dao.getReminderById(id)?.let { AlarmScheduler.schedule(app, it) }
+                    } else AlarmScheduler.cancel(app, reminder)
                     NotificationHelper.cancelNotification(app, id)
                     com.example.widget.VoiceReminderWidgetProvider.updateAllWidgets(app)
                     withContext(Dispatchers.Main) {
@@ -83,6 +88,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 } else {
                     if (!reminder.includeOnHolidays && ColombiaHolidays.isHoliday(expectedDue)) return@launch
                     reminder
+                }
+                // Keep overdue occurrences, but don't sound a delayed alarm outside the window.
+                if (reminder.recurrenceType == "DAILY") {
+                    com.example.data.model.intervalWindow(reminder.recurrenceDaysOfWeek)?.let { (start, end) ->
+                        val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+                        val allowed = if (start <= end) clock in start..end else clock >= start || clock <= end
+                        if (!allowed) return@launch
+                    }
                 }
                 if (!target.isCompleted) {
                     NotificationHelper.showNotification(

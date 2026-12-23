@@ -47,18 +47,22 @@ class OccurrenceSyncWorker(context: Context, params: WorkerParameters) : Corouti
             } catch (e: CancellationException) {
                 throw e
             } catch (conflict: CloudSyncRepository.OccurrenceConflictException) {
-                Log.w("OccurrenceSyncWorker", "Occurrence conflict retained: ${candidate.id}", conflict)
-                OccurrenceConflictStore.record(
-                    applicationContext,
-                    OccurrenceConflict(
-                        transferId = candidate.id,
-                        seriesCloudId = candidate.seriesCloudId,
-                        ownerId = candidate.ownerId,
-                        reason = conflict.message ?: "Conflicto de sincronización en serie recurrente.",
-                        detectedAtMillis = System.currentTimeMillis()
+                RecurringOccurrenceCoordinator.mutex.withLock {
+                    // A concurrent server snapshot may already have retired this transfer.
+                    if (db.occurrenceTransferDao().get(candidate.id) != candidate) return@withLock
+                    Log.w("OccurrenceSyncWorker", "Occurrence conflict retained: ${candidate.id}", conflict)
+                    OccurrenceConflictStore.record(
+                        applicationContext,
+                        OccurrenceConflict(
+                            transferId = candidate.id,
+                            seriesCloudId = candidate.seriesCloudId,
+                            ownerId = candidate.ownerId,
+                            reason = conflict.message ?: "Conflicto de sincronización en serie recurrente.",
+                            detectedAtMillis = System.currentTimeMillis()
+                        )
                     )
-                )
-                blockedSeries.add(candidate.seriesCloudId)
+                    blockedSeries.add(candidate.seriesCloudId)
+                }
             } catch (e: Exception) {
                 if (RecurringOccurrenceCoordinator.uid(applicationContext) != candidate.ownerId) {
                     Log.i("OccurrenceSyncWorker", "Session switched before publishing ${candidate.id}; stopping worker")

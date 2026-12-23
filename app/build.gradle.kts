@@ -29,11 +29,9 @@ android {
       keyAlias = "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
     }
-    create("debugConfig") {
+    getByName("debug") {
       storeFile = file("${rootDir}/debug.keystore")
-      storePassword = "android"
-      keyAlias = "androiddebugkey"
-      keyPassword = "android"
+      System.getenv("DEBUG_STORE_PASSWORD")?.let { storePassword = it; keyPassword = it }
     }
   }
 
@@ -43,10 +41,10 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
-    }
-    debug {
-      signingConfig = signingConfigs.getByName("debugConfig")
+      // Allow local signing with apksigner when the password is entered interactively.
+      if (providers.gradleProperty("unsignedForLocalSigning").orNull != "true") {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {

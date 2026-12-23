@@ -52,6 +52,9 @@ class VoiceReminderViewModel(application: Application) : AndroidViewModel(applic
             when (
                 val result = openRouterParser.parseWithOpenRouter(
                     transcript = clean,
+                    deviceKey = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.example.voice.OpenRouterKey.read(getApplication())
+                    },
                     preferredModelId = preferredModelId,
                     alternatives = cleanAlternatives
                 )

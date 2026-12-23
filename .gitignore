@@ -1,4 +1,6 @@
 *.iml
+/.idea/
+*.p12
 .gradle
 .kotlin
 /local.properties

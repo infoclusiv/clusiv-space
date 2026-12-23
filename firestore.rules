@@ -83,7 +83,44 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if false;
 
+      match /mapNotes/{part} {
+        allow read: if isOwner(userId);
+        allow delete: if isOwner(userId) && isValidId(part);
+        allow create, update: if isOwner(userId) && isValidId(part) &&
+          incoming().keys().hasOnly(['revision', 'count', 'payload']) &&
+          incoming().revision is int && incoming().revision >= 0 &&
+          incoming().count is int && incoming().count > 0 && incoming().count <= 40 &&
+          incoming().payload is string && incoming().payload.size() <= 600000;
+      }
+
+      match /preferences/categoryCatalog {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          incoming().keys().hasOnly(['names']) &&
+          incoming().names is list && incoming().names.size() <= 1000;
+      }
+
+      match /preferences/categoryPauses {
+        allow get: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          incoming().keys().hasOnly(['names']) &&
+          incoming().names is list && incoming().names.size() <= 1000;
+      }
+
+      match /projects/{projectId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidId(projectId) &&
+          incoming().keys().hasOnly(['name','category']) &&
+          incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 80 &&
+          incoming().category is string && incoming().category.size() > 0 && incoming().category.size() <= 100;
+      }
+
       match /reminders/{reminderId} {
+        function validProject() {
+          let id = incoming().get('projectId', '');
+          return id == '' || (incoming().type == 'TASK' && isValidId(id) &&
+            getAfter(/databases/$(database)/documents/users/$(userId)/projects/$(id)).data.category == incoming().category);
+        }
         allow get: if isOwner(userId) && isValidId(reminderId);
         allow list: if isOwner(userId);
 
@@ -101,13 +138,14 @@ service cloud.firestore {
                            'completed', 'category', 'recurrenceType',
                            'recurrenceDaysOfWeek', 'recurrenceDayOfMonth',
                            'recurrenceTimes', 'type', 'includeOnHolidays',
-                           'playAlarmSound', 'createdAt', 'updatedAt'
+                           'playAlarmSound', 'createdAt', 'updatedAt', 'projectId'
                          ]) &&
-                         isValidReminder(incoming());
+                         validProject() && isValidReminder(incoming());
 
         allow update: if isOwner(userId) &&
                          isValidId(reminderId) &&
                          isValidReminder(incoming()) &&
+                         (!incoming().diff(existing()).affectedKeys().hasAny(['projectId','category','type']) || validProject()) &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          (
@@ -118,7 +156,7 @@ service cloud.firestore {
                              'title', 'description', 'dateTimeMillis', 'completed',
                              'category', 'recurrenceType', 'recurrenceDaysOfWeek',
                              'recurrenceDayOfMonth', 'recurrenceTimes', 'type',
-                             'includeOnHolidays', 'playAlarmSound', 'updatedAt'
+                             'includeOnHolidays', 'playAlarmSound', 'updatedAt', 'projectId'
                            ])
                          );
 

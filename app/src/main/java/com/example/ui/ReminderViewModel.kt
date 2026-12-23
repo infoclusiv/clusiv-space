@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.data.model.completedAt
+
 import android.app.AlarmManager
 import android.app.Application
 import android.content.Context
@@ -9,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.example.data.cloud.CloudReminder
+import com.example.data.cloud.settledByServer
 import com.example.data.cloud.CloudSnapshotBatch
 import com.example.data.cloud.CloudSyncRepository
 import com.example.data.cloud.CloudSyncUiState
@@ -17,6 +20,8 @@ import com.example.data.model.Note
 import com.example.data.model.OccurrenceTransfer
 import com.example.data.model.Reminder
 import com.example.data.repository.ReminderRepository
+import com.example.util.CategoryPauses
+import kotlinx.coroutines.flow.combine
 import com.example.util.AccountSwitchGuard
 import com.example.util.AlarmScheduler
 import com.example.util.NotificationHelper
@@ -73,12 +78,34 @@ class ReminderViewModel @JvmOverloads constructor(
     private val scopeReady = CompletableDeferred<Unit>()
     private var cloudSyncJob: Job? = null
 
-    val reminders: StateFlow<List<Reminder>> = repository.allReminders.stateIn(
+    private val pausedCategories = MutableStateFlow(CategoryPauses.read(application, currentUserId))
+    val reminders: StateFlow<List<Reminder>> = repository.allReminders.combine(pausedCategories) { items, names ->
+        items.filterNot { CategoryPauses.paused(it.category, names) }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
 
+    val projects = MutableStateFlow<List<com.example.data.cloud.SpaceProject>>(emptyList())
+    val taskProjects = MutableStateFlow<Map<String,String>>(emptyMap())
+    fun createProject(category:String, name:String, result:(String?)->Unit) {
+        viewModelScope.launch {
+            val id = try {
+                cloudRepository?.addProject(requireNotNull(currentUserId), category, name.trim())
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { null }
+            result(id)
+        }
+    }
+
+    val mapNotes = MutableStateFlow(com.example.data.cloud.MapNotes())
+    private val catalog = MutableStateFlow<Set<String>>(emptySet())
+    val spaceNames = catalog.combine(pausedCategories) { names, paused -> names + paused }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val spaceReminders = repository.allReminders.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
     private val syncPrefsLoaded = CompletableDeferred<Unit>()
 
     @Volatile
@@ -139,6 +166,35 @@ class ReminderViewModel @JvmOverloads constructor(
             }
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    cloudRepository.observeProjects(currentUserId)
+                        .catch { Log.w(TAG, "Could not sync projects", it) }
+                        .collect { projects.value = it }
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    cloudRepository.observeMapNotes(currentUserId)
+                        .catch { Log.w(TAG, "Could not sync map notes", it) }
+                        .collect { mapNotes.value = it }
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    cloudRepository.observeCategoryCatalog(currentUserId)
+                        .catch { Log.w(TAG, "Could not sync category catalog", it) }
+                        .collect { catalog.value = it }
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    cloudRepository.observePausedCategories(currentUserId)
+                        .catch { Log.w(TAG, "Could not sync paused categories", it) }
+                        .collect { names ->
+                            CategoryPauses.save(application, currentUserId, names)
+                            pausedCategories.value = names
+                            repository.getAllRemindersDirectly().forEach {
+                                if (CategoryPauses.paused(it.category, names)) {
+                                    NotificationHelper.cancelNotification(application, it.id)
+                                }
+                            }
+                            com.example.widget.VoiceReminderWidgetProvider.updateAllWidgets(application)
+                        }
+                }
                 startCloudSync()
             } else if (currentUserId.isNullOrBlank()) {
                 val existing = repository.getAllRemindersDirectly()
@@ -170,7 +226,11 @@ class ReminderViewModel @JvmOverloads constructor(
         // The authenticated listener below is the source of cloud records.
         // Local-only initialization is unchanged.
 
-        // Attach real-time Firestore snapshot listener
+        listenForReminders(repo, uid)
+    }
+
+    private fun listenForReminders(repo: CloudSyncRepository, uid: String) {
+        // Reattach on manual refresh, including after a failed listener.
         cloudSyncJob?.cancel()
         cloudSyncJob = viewModelScope.launch(Dispatchers.IO) {
             repo.observeReminders(uid)
@@ -186,6 +246,7 @@ class ReminderViewModel @JvmOverloads constructor(
                     )
                 }
                 .collect { batch ->
+                    taskProjects.value = batch.items.filter { it.projectId.isNotBlank() }.associate { it.id to it.projectId }
                     reconcileCloudBatch(batch)
                 }
         }
@@ -237,13 +298,11 @@ class ReminderViewModel @JvmOverloads constructor(
             // Acknowledge only server-confirmed publication; stale cache must not erase the outbox.
             if (!batch.isFromCache && !batch.hasPendingWrites) {
                 val byId = batch.items.associateBy { it.id }
-                for (entry in transferDao.forOwner(uid).filter { it.published }) {
-                    val parent = byId[entry.seriesCloudId]
-                    val occurrence = byId[entry.id]
-                    val acknowledged = parent != null && parent.dateTimeMillis >= entry.nextMillis &&
-                        (!entry.hasOccurrence || (occurrence != null &&
-                            (entry.completionOverride == null || occurrence.completed == entry.completionOverride)))
-                    if (acknowledged) transferDao.delete(entry.id)
+                for (entry in transferDao.forOwner(uid)) {
+                    if (entry.settledByServer(byId)) {
+                        transferDao.delete(entry.id)
+                        OccurrenceConflictStore.remove(app, entry.id)
+                    }
                 }
             }
             val protected = transferDao.forOwner(uid).flatMap { listOf(it.id, it.seriesCloudId) }.toSet()
@@ -269,6 +328,7 @@ class ReminderViewModel @JvmOverloads constructor(
                         if (candidate.isCompleted || candidate.dateTimeMillis <= now) {
                             NotificationHelper.cancelNotification(app, existing.id)
                         } else {
+                            if (existing.dateTimeMillis != candidate.dateTimeMillis) NotificationHelper.cancelNotification(app, existing.id)
                             NotificationHelper.clearNotified(app, existing.id)
                             AlarmScheduler.schedule(app, candidate)
                         }
@@ -332,6 +392,7 @@ class ReminderViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 scopeReady.await()
+                listenForReminders(repo, uid)
                 RecurringOccurrenceCoordinator.enqueue(getApplication())
                 syncLocalUnsyncedReminders(uid, repo, awaitUpload = true)
                 val pending = database.occurrenceTransferDao().forOwner(uid).size
@@ -425,11 +486,12 @@ class ReminderViewModel @JvmOverloads constructor(
         includeOnHolidays: Boolean = true,
         imageUris: String = "",
         playAlarmSound: Boolean = false,
+        projectId: String = "",
         onCreated: (Reminder) -> Unit = {}
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             scopeReady.await()
-            val finalTime = if (recurrenceType != "ONCE") {
+            val finalTime = if (recurrenceType != "ONCE" || recurrenceDaysOfWeek.startsWith("after:")) {
                 com.example.data.model.calculateNextOccurrence(
                     dateTimeMillis,
                     recurrenceType,
@@ -472,7 +534,7 @@ class ReminderViewModel @JvmOverloads constructor(
             VoiceReminderWidgetProvider.updateAllWidgets(getApplication())
 
             if (cloudRepository != null && !currentUserId.isNullOrBlank()) {
-                cloudRepository.createReminder(currentUserId, scheduledReminder, cloudId)
+                cloudRepository.createReminder(currentUserId, scheduledReminder, cloudId, projectId)
                     .onFailure { err ->
                         _cloudSyncState.value = CloudSyncUiState.Error(
                             err.localizedMessage ?: "No se pudo subir el recordatorio a la nube."
@@ -619,7 +681,7 @@ class ReminderViewModel @JvmOverloads constructor(
         viewModelScope.launch(Dispatchers.IO) {
             scopeReady.await()
             val updated = RecurringOccurrenceCoordinator.mutex.withLock {
-                if (reminder.cloudId.startsWith("occ_") && recurrenceType != "ONCE") {
+                if (reminder.cloudId.startsWith("occ_") && (recurrenceType != "ONCE" || recurrenceDaysOfWeek.startsWith("after:"))) {
                     _uiMessages.tryEmit("Una ocurrencia materializada no se puede convertir en serie recurrente.")
                     return@withLock null
                 }
@@ -631,7 +693,7 @@ class ReminderViewModel @JvmOverloads constructor(
                 NotificationHelper.cancelNotification(getApplication(), reminder.id)
                 NotificationHelper.clearNotified(getApplication(), reminder.id)
 
-                val finalTime = if (recurrenceType != "ONCE") {
+                val finalTime = if (recurrenceType != "ONCE" || recurrenceDaysOfWeek.startsWith("after:")) {
                     com.example.data.model.calculateNextOccurrence(
                         dateTimeMillis,
                         recurrenceType,
@@ -711,10 +773,12 @@ class ReminderViewModel @JvmOverloads constructor(
                         ""
                     }
                 }
-                val next = current.copy(
-                    isCompleted = !current.isCompleted,
-                    cloudId = cloudId
-                )
+                if (current.dateTimeMillis != reminder.dateTimeMillis || current.isCompleted != reminder.isCompleted) return@launch
+                val next = (if (current.isCompleted) current.copy(isCompleted = false)
+                    else current.completedAt(System.currentTimeMillis())).copy(cloudId = cloudId)
+                if (next.dateTimeMillis != current.dateTimeMillis) {
+                    NotificationHelper.cancelNotification(getApplication(), current.id)
+                }
                 repository.updateReminder(next)
 
                 if (next.isCompleted) {

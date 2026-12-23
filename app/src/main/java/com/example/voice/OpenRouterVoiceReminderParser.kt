@@ -83,7 +83,8 @@ class OpenRouterVoiceReminderParser(
         transcript: String,
         preferredModelId: String = OpenRouterModelOption.FREE_ROUTER.modelId,
         nowMillis: Long = System.currentTimeMillis(),
-        alternatives: List<String> = emptyList()
+        alternatives: List<String> = emptyList(),
+        deviceKey: String = ""
     ): OpenRouterParseResult {
         val cleanTranscript = SpanishTranscriptRefiner.clean(transcript)
         if (cleanTranscript.isBlank()) {
@@ -91,10 +92,10 @@ class OpenRouterVoiceReminderParser(
         }
         val cleanAlternatives = SpanishTranscriptRefiner.cleanAlternatives(cleanTranscript, alternatives)
 
-        val apiKey = BuildConfig.OPENROUTER_API_KEY.trim()
+        val apiKey = deviceKey.ifBlank { BuildConfig.OPENROUTER_API_KEY.trim() }
         if (apiKey.isBlank() || apiKey == "YOUR_OPENROUTER_API_KEY") {
             return OpenRouterParseResult.Error(
-                "Configura OPENROUTER_API_KEY en el panel de Secrets de AI Studio."
+                "Añade tu clave en Ajustes → Modelo de voz con IA (OpenRouter)."
             )
         }
 

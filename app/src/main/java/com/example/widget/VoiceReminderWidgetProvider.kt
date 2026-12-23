@@ -156,7 +156,9 @@ class VoiceReminderWidgetProvider : AppWidgetProvider() {
             return runCatching {
                 val now = System.currentTimeMillis()
                 val dao = ReminderDatabase.getDatabase(context.applicationContext).reminderDao()
+                val paused = com.example.util.CategoryPauses.read(context)
                 dao.getAllRemindersDirectly()
+                    .filterNot { com.example.util.CategoryPauses.paused(it.category, paused) }
                     .filter { !it.isCompleted && it.dateTimeMillis > now }
                     .minByOrNull { it.dateTimeMillis }
             }.getOrNull()

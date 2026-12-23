@@ -1,12 +1,59 @@
 CLUSIV SPACE — Calendario personal
 =============================
 
+REINICIAR EL SERVIDOR
+En Settings & backups pulsa Reiniciar servidor. Si hay una operación
+en curso, espera a que termine y vuelve a intentarlo. Cuando aparezca
+la confirmación, guarda las ediciones pendientes y pulsa Recargar
+aplicación para ver los cambios de interfaz. No hace falta reiniciar Windows.
+
+TOOLS > TRANSCRIBIR AUDIO
+Reinicia el servidor de escritorio tras actualizar. Conserva tools.js y
+transcription.py junto a servidor.py. En Configuración puedes detectar
+WhisperX o elegir whisperx.exe o python.exe de su entorno.
+Para X necesitas yt-dlp y FFmpeg. Usa solo vídeos que tengas permiso
+de descargar. El límite de descarga es de 250 MB.
+Cada ejecución crea una carpeta en
+%LOCALAPPDATA%\Clusiv Space\Transcriptions\<cuenta>\<sesión>.
+Los resultados, registros y MP3 de X permanecen en este equipo, fuera
+de Firebase y de las copias automáticas de tareas y notas. Para conservar
+una copia externa, incluye Transcriptions en tu respaldo. Los archivos
+locales originales permanecen en su ubicación. El selector de WhisperX
+se guarda en este navegador para la cuenta activa.
+
+RUNNERS EN WINDOWS
+Runners controla la instalacion de Gravity en %USERPROFILE%\actions-runner-gravity.
+Requiere psutil en el Python del servidor. El contador indica procesos locales,
+no la conectividad con GitHub. Stop se bloquea durante un trabajo.
+Start automatically guarda la preferencia para el usuario de Windows en
+%LOCALAPPDATA%\Clusiv Space\runners.json. Se aplica al arrancar servidor.py.
+Cerrar la ventana no detiene Gravity. Para detenerlo y evitar el siguiente
+arranque, desactiva Start automatically y pulsa Stop.
+
 INSTALACION EN WINDOWS
 1. Extrae el ZIP completo en una carpeta permanente (por ejemplo Documentos\Clusiv Space).
 2. Si tu servidor anterior sigue funcionando en el puerto 8000, cierralo primero.
-3. Haz doble clic en Crear_acceso_directo.vbs. Aparecera Clusiv Space en el escritorio.
+3. Haz doble clic en Crear_acceso_directo.vbs. Aparecera Clusiv Space en el escritorio y en Inicio.
+   Reserva este acceso para arrancar el servidor manualmente.
+   Si mueves la carpeta, vuelve a ejecutar Crear_acceso_directo.vbs.
+   Los accesos usan pythonw.exe del PATH y assets\ClusivSpace.ico.
+   El logo original se conserva en assets\ClusivSpace.png.
 4. Abre Clusiv Space desde ese icono. El servidor se inicia de forma oculta y abre el navegador.
+   En Chrome, el acceso vuelve a la pestana existente sin recargarla. Si no hay una, abre una nueva.
+   Si Chrome es el navegador predeterminado y esta cerrado, el acceso espera primero
+   a que Chrome restaure la sesion. No modifica la configuracion de inicio del navegador.
+   Conserva browser_tabs.py junto a servidor.py para que funcione esta opcion.
    Tambien puedes abrir Abrir_Clusiv_Space.vbs directamente.
+
+VENTANA INDEPENDIENTE EN CHROME
+Abre http://localhost:8000/ en tu perfil habitual de Chrome y pulsa Install Clusiv Space
+en la barra de direcciones. Ancla la ventana instalada a la barra de tareas de Windows.
+Si antes habias anclado el lanzador de Python, desancla ese icono anterior.
+Activa Open Clusiv Space at Windows sign-in en los ajustes de respaldos.
+Al iniciar sesion se inicia el servidor local y se abre la ventana de Clusiv Space.
+Si el servidor esta detenido, usa Abrir_Clusiv_Space.vbs para recuperarlo.
+Conserva la carpeta en su ubicacion y usa localhost para mantener la sesion y preferencias.
+La app sigue necesitando Internet para cargar sus dependencias y sincronizar los datos.
 
 Requisitos: Python 3.8 o superior instalado (py o python en PATH), navegador e Internet.
 Si Windows bloquea los scripts VBS, usa Abrir_Clusiv_Space.cmd; dejara una consola abierta.
@@ -35,7 +82,7 @@ Conserva la carpeta anterior o una copia de sus archivos hasta verificar la nuev
 4. Daily automatic backups esta habilitado inicialmente a las 20:00 (hora local de Windows).
    Cambia la hora y pulsa Save schedule. Back up now crea una copia adicional.
 5. Comprueba Last successful backup, el numero de documentos y Open backup folder.
-6. Activa Launch at Windows sign-in si quieres iniciar Clusiv Space al iniciar sesion.
+6. Activa Open Clusiv Space at Windows sign-in para abrir la aplicacion al iniciar sesion.
    No necesita permisos de administrador. Se registra en HKCU Run. Puedes desactivarlo
    desde el mismo control o en las aplicaciones de inicio de Windows.
 
@@ -124,15 +171,29 @@ No hay migracion ni una base nueva. Inicia sesion con la misma cuenta de Google.
 El calendario muestra fechas guardadas y proyecciones locales calculadas, sin crear
 registros, alarmas ni escrituras adicionales en Firebase. Solo proyecta instantes futuros
 posteriores a la fecha guardada, de series pendientes con reglas reconocidas.
-Semanal: 1=domingo, 2=lunes, ..., 7=sabado (convencion Android Calendar); las horas por dia tienen prioridad sobre las comunes.
-Si no hay horarios definidos, usa la hora de la fecha principal. Con horarios definidos,
-los dias semanales sin horario propio ni comun no se proyectan. Horarios de dias no
-seleccionados se conservan y no se proyectan. Las reglas desconocidas se preservan.
-Mensual: omite meses sin el dia solicitado (ej. 31 de febrero); no verifica festivos.
-Estas son decisiones conservadoras de visualizacion, no cambios en la app movil.
-No se ha verificado el algoritmo de recurrencia de la app movil ni la cuenta real.
-La recurrencia efectiva sigue siendo la del sistema original. Las alarmas web siguen necesitando
- la pagina abierta, como antes. No se realizaron escrituras en tu base real durante el desarrollo.
+REPETICIONES EN ESCRITORIO Y ANDROID
+
+En Weekly (Semanal) elige entre 1 y 52 semanas y marca uno o varios días.
+La semana comienza el domingo. Si eliges lunes y miércoles cada dos semanas,
+recibirás los dos avisos en la semana activa y ninguno la semana siguiente.
+Puedes definir horas por día. Los días sin hora propia usan la hora del aviso
+principal cuando hay horarios individuales.
+
+En Monthly (Mensual) elige On day para un número del 1 al 31. Si el mes
+es más corto, se usa su último día. Con On the puedes elegir, por ejemplo,
+el tercer viernes o el último lunes. Si eliges el quinto y ese mes solo hay
+cuatro, el aviso pasa al siguiente mes que cumpla la regla.
+
+En Periodically (Periódico) elige de 1 a 365 días después de completar.
+Si completas el 18 con un intervalo de 7 días, el mismo recordatorio se
+mueve al 25 a la hora configurada. Mientras esté pendiente, el calendario
+solo muestra el aviso actual. No se guarda una copia en completados.
+
+Al excluir festivos colombianos, las series semanales y mensuales omiten
+esas fechas. El aviso periódico pasa al siguiente día sin festivo.
+Android sigue generando las ocurrencias individuales de las series de
+calendario. Para recibir alertas en escritorio, deja abierta la página.
+Actualiza ambos dispositivos antes de editar las nuevas reglas.
 
 Para actualizar desde tu version anterior, guarda una copia de tu HTML original.
 Para 2.5 debes reemplazar todos los archivos y reiniciar el servidor.

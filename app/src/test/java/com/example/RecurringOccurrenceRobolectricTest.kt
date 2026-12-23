@@ -862,5 +862,17 @@ class RecurringOccurrenceRobolectricTest {
             )
         )
         assertNull("Confirmed server snapshot should clean up published outbox row", transferDao.get(occCloudId))
+
+        // Recreate the race where desktop deletes before the phone acknowledges publication.
+        transferDao.insert(OccurrenceTransfer(occCloudId, "uid_offline", seriesCloudId, due,
+            nextDue, true, "DAILY", "", 0, "10:00", true, published = true))
+        val removed = com.example.data.cloud.CloudSnapshotBatch(listOf(confirmedSeries), false, false)
+        vm.reconcileCloudBatch(removed.copy(isFromCache = true))
+        vm.reconcileCloudBatch(removed.copy(hasPendingWrites = true))
+        assertNotNull(dao.getReminderByCloudId(occCloudId))
+        vm.reconcileCloudBatch(removed)
+        assertNull(dao.getReminderByCloudId(occCloudId))
+        assertNull(transferDao.get(occCloudId))
+        assertEquals(nextDue, dao.getReminderByCloudId(seriesCloudId)!!.dateTimeMillis)
     }
 }

@@ -487,7 +487,7 @@ fun VoiceCaptureFullScreen(
                         letterSpacing = 1.6.sp,
                         color = when (phase) {
                             VoiceFlowPhase.CONFIRMED -> Color(0xFF2D6CE6)
-                            VoiceFlowPhase.REVIEW -> Color(0xFF5B63F6)
+                            VoiceFlowPhase.REVIEW -> SpaceBlue
                             VoiceFlowPhase.ERROR -> Color(0xFFC62828)
                             else -> Color(0xFF566089)
                         },
@@ -500,7 +500,7 @@ fun VoiceCaptureFullScreen(
                         icon = Icons.Default.GraphicEq,
                         contentDescription = "Usar dictado de Google",
                         onClick = launchSystemVoiceDialog,
-                        tint = Color(0xFF5B63F6),
+                        tint = SpaceBlue,
                         modifier = Modifier.testTag("voice_fullscreen_fallback_button")
                     )
                 } else {
@@ -775,7 +775,7 @@ private fun OrbStageContent(
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = Color.White,
-                                border = BorderStroke(1.5.dp, Color(0xFF5B63F6)),
+                                border = BorderStroke(1.5.dp, SpaceBlue),
                                 shadowElevation = 3.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -788,7 +788,7 @@ private fun OrbStageContent(
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 1.sp,
-                                        color = Color(0xFF5B63F6)
+                                        color = SpaceBlue
                                     )
                                     OutlinedTextField(
                                         value = editedTranscript,
@@ -797,7 +797,7 @@ private fun OrbStageContent(
                                         maxLines = 4,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = Color(0xFF5B63F6),
+                                            focusedBorderColor = SpaceBlue,
                                             unfocusedBorderColor = Color(0xFFD4DAF0)
                                         ),
                                         modifier = Modifier
@@ -874,14 +874,14 @@ private fun OrbStageContent(
                                             Icon(
                                                 imageVector = Icons.Default.Edit,
                                                 contentDescription = null,
-                                                tint = Color(0xFF5B63F6),
+                                                tint = SpaceBlue,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Corregir texto",
                                                 fontSize = 12.sp,
-                                                color = Color(0xFF5B63F6),
+                                                color = SpaceBlue,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
@@ -939,7 +939,7 @@ private fun OrbStageContent(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
-                            color = Color(0xFF5B63F6),
+                            color = SpaceBlue,
                             trackColor = Color(0xFFE6EAFA),
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier
@@ -1038,7 +1038,7 @@ private fun OrbStageContent(
                             onClick = onSendNow,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF5B63F6),
+                                containerColor = SpaceBlue,
                                 contentColor = Color.White
                             ),
                             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
@@ -1099,7 +1099,7 @@ private fun OrbStageContent(
                                 onClick = { onSendPreserved(preserved) },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF5B63F6),
+                                    containerColor = SpaceBlue,
                                     contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
@@ -1131,7 +1131,7 @@ private fun OrbStageContent(
                                     Icon(
                                         imageVector = Icons.Default.Mic,
                                         contentDescription = null,
-                                        tint = Color(0xFF5B63F6),
+                                        tint = SpaceBlue,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -1146,7 +1146,7 @@ private fun OrbStageContent(
                                     onClick = onRetry,
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF5B63F6),
+                                        containerColor = SpaceBlue,
                                         contentColor = Color.White
                                     ),
                                     modifier = Modifier.heightIn(min = 48.dp)
@@ -1344,10 +1344,10 @@ private fun VoiceReviewBeforeSaveContent(
                     Surface(
                         onClick = { playAlarmSound = !playAlarmSound },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (playAlarmSound) Color(0xFFEDE7F6) else Color(0xFFF4F6FF),
+                        color = if (playAlarmSound) Color(0xFFE0EBFF) else Color(0xFFF4F6FF),
                         border = BorderStroke(
                             1.dp,
-                            if (playAlarmSound) Color(0xFF5B63F6) else Color(0xFFE1E6FA)
+                            if (playAlarmSound) SpaceBlue else Color(0xFFE1E6FA)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1368,7 +1368,7 @@ private fun VoiceReviewBeforeSaveContent(
                                 Icon(
                                     imageVector = if (playAlarmSound) Icons.Default.AlarmOn else Icons.Default.NotificationsNone,
                                     contentDescription = null,
-                                    tint = if (playAlarmSound) Color(0xFF5B63F6) else Color(0xFF667091),
+                                    tint = if (playAlarmSound) SpaceBlue else Color(0xFF667091),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
@@ -1416,7 +1416,7 @@ private fun VoiceReviewBeforeSaveContent(
                 enabled = editedTitle.isNotBlank(),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF5B63F6),
+                    containerColor = SpaceBlue,
                     contentColor = Color.White
                 ),
                 modifier = Modifier
@@ -1433,7 +1433,7 @@ private fun VoiceReviewBeforeSaveContent(
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Grabar de nuevo", color = Color(0xFF5B63F6))
+                    Text("Grabar de nuevo", color = SpaceBlue)
                 }
                 TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Cancelar", color = Color(0xFF667091))
@@ -1511,7 +1511,7 @@ private fun VoiceConfirmedReminderContent(
                     .scale(badgeScale)
                     .background(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFF5B63F6), Color(0xFF7EA6FF))
+                            colors = listOf(SpaceBlue, Color(0xFF7EA6FF))
                         ),
                         shape = CircleShape
                     )
@@ -1569,7 +1569,7 @@ private fun VoiceConfirmedReminderContent(
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.3.sp,
-                                color = Color(0xFF5B63F6)
+                                color = SpaceBlue
                             )
                             if (!isInlineEditing) {
                                 TextButton(
@@ -1584,7 +1584,7 @@ private fun VoiceConfirmedReminderContent(
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = "Corregir texto",
-                                        tint = Color(0xFF5B63F6),
+                                        tint = SpaceBlue,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -1592,7 +1592,7 @@ private fun VoiceConfirmedReminderContent(
                                         text = "Corregir texto",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF5B63F6)
+                                        color = SpaceBlue
                                     )
                                 }
                             }
@@ -1637,7 +1637,7 @@ private fun VoiceConfirmedReminderContent(
                                     enabled = inlineTitle.isNotBlank(),
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF5B63F6),
+                                        containerColor = SpaceBlue,
                                         contentColor = Color.White
                                     ),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -1684,7 +1684,7 @@ private fun VoiceConfirmedReminderContent(
                                 Icon(
                                     imageVector = Icons.Default.CalendarToday,
                                     contentDescription = "Fecha",
-                                    tint = Color(0xFF5B63F6),
+                                    tint = SpaceBlue,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
@@ -1724,7 +1724,7 @@ private fun VoiceConfirmedReminderContent(
                                 Icon(
                                     imageVector = Icons.Default.Schedule,
                                     contentDescription = "Hora",
-                                    tint = Color(0xFF5B63F6),
+                                    tint = SpaceBlue,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Column {
@@ -1789,7 +1789,7 @@ private fun VoiceConfirmedReminderContent(
                                     Icon(
                                         imageVector = if (reminder.playAlarmSound) Icons.Default.AlarmOn else Icons.Default.NotificationsNone,
                                         contentDescription = null,
-                                        tint = if (reminder.playAlarmSound) Color(0xFF5B63F6) else Color(0xFF6C769B),
+                                        tint = if (reminder.playAlarmSound) SpaceBlue else Color(0xFF6C769B),
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Column {
@@ -1884,7 +1884,7 @@ private fun VoiceConfirmedReminderContent(
                 onClick = onDone,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF5B63F6),
+                    containerColor = SpaceBlue,
                     contentColor = Color.White
                 ),
                 modifier = Modifier
@@ -1929,11 +1929,11 @@ private fun VoiceConfirmedReminderContent(
                     Icon(
                         imageVector = Icons.Default.Mic,
                         contentDescription = null,
-                        tint = Color(0xFF5B63F6),
+                        tint = SpaceBlue,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Nuevo audio", color = Color(0xFF5B63F6), fontSize = 13.5.sp)
+                    Text("Nuevo audio", color = SpaceBlue, fontSize = 13.5.sp)
                 }
 
                 TextButton(

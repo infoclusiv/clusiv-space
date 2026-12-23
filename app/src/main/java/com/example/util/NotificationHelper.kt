@@ -95,6 +95,7 @@ object NotificationHelper {
         category: String,
         playAlarmSound: Boolean = false
     ) {
+        if (CategoryPauses.paused(category, CategoryPauses.read(context))) return
         // Ensure channels are created
         createNotificationChannel(context)
 

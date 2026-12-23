@@ -2,13 +2,15 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
+from runpy import run_path
 from datetime import datetime, timedelta
 import ctypes, hashlib, json, os, re, secrets, sys, threading, time, uuid, webbrowser
+import subprocess
 
 ROOT = Path(__file__).resolve().parent
 HOST, PORT = '127.0.0.1', 8000
 URL = f'http://localhost:{PORT}/'
-MARKER = b'ClusivSpace-local-v3-config'
+MARKER = b'ClusivSpace-local-v12-yt'
 ORIGINS = {f'http://localhost:{PORT}', f'http://127.0.0.1:{PORT}'}
 TOKEN = secrets.token_urlsafe(32)
 DATA_ROOT = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / '.local' / 'share')))
@@ -47,6 +49,11 @@ def config():
 
 def save_config(c):
     atomic_write(CONFIG, canonical(c))
+
+
+branding = run_path(str(ROOT / 'branding.py'))
+transcription = run_path(str(ROOT / 'transcription.py'))
+gravity = run_path(str(ROOT / 'runners.py'))['Gravity'](DATA, atomic_write)
 
 
 def uid_key(uid):
@@ -110,7 +117,8 @@ def startup_state():
 
 
 def startup_command():
-    return '"' + str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'System32' / 'wscript.exe') + '" "' + str(ROOT / 'Abrir_Clusiv_Space.vbs') + '"'
+    pythonw = Path(sys.executable).with_name('pythonw.exe')
+    return f'"{pythonw}" -I "{ROOT / "servidor.py"}"'
 
 
 def set_startup(enabled):
@@ -140,7 +148,9 @@ def status(uid):
 def validate_payload(payload, uid):
     if not isinstance(payload, dict) or payload.get('uid') != uid or payload.get('project') != PROJECT or payload.get('database') != DATABASE or payload.get('schema') != 1:
         raise ValueError('Backup does not match this account or database.')
-    for group in ('reminders', 'notes'):
+    for group in ('reminders', 'notes', 'projects'):
+        if group == 'projects' and group not in payload:
+            continue
         records = payload.get(group)
         if not isinstance(records, list): raise ValueError('Invalid backup collection.')
         seen = set()
@@ -188,6 +198,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_host(): return self.reply(403, {'error':'Local host required.'})
         path = self.path.split('?',1)[0]
         if path == '/__clusiv_space_health': return self.reply(200, MARKER, 'text/plain; charset=utf-8')
+        if path in ('/branding.js', '/branding.css'):
+            mime = 'text/css' if path.endswith('.css') else 'text/javascript'
+            return self.reply(200, (ROOT/path[1:]).read_bytes(), mime+'; charset=utf-8')
+        if path == '/tools.js':
+            return self.reply(200, (ROOT/'tools.js').read_bytes(), 'text/javascript; charset=utf-8')
+        if path == '/manifest.webmanifest':
+            return self.reply(200, (ROOT/'manifest.webmanifest').read_bytes(), 'application/manifest+json')
+        if path in ('/assets/icon-192.png', '/assets/icon-512.png'):
+            return self.reply(200, (ROOT/path[1:]).read_bytes(), 'image/png')
         if path == '/api/session': return self.reply(200, {'token':TOKEN})
         if path == '/api/firebase-config':
             try:
@@ -201,12 +220,84 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/', '/index.html', '/ai_studio_code.html'): return self.reply(200, (ROOT/'index.html').read_bytes(), 'text/html; charset=utf-8')
         self.reply(404, {'error':'Not found.'})
     def do_POST(self):
-        if not self.local_host() or self.headers.get('Origin') not in ORIGINS or not secrets.compare_digest(self.headers.get('X-Clusiv-Space-Token',''), TOKEN) or self.headers.get('Content-Type','').split(';')[0] != 'application/json':
+        with self.server.gate:
+            if self.server.restarting:
+                return self.reply(503, {'error':'El servidor se está reiniciando.'})
+            self.server.active_posts += 1
+        try:
+            self.handle_post()
+        finally:
+            with self.server.gate:
+                self.server.active_posts -= 1
+
+    def handle_post(self):
+        upload = self.path == '/api/transcription/upload'
+        content_type = 'application/octet-stream' if upload else 'application/json'
+        if not self.local_host() or self.headers.get('Origin') not in ORIGINS or not secrets.compare_digest(self.headers.get('X-Clusiv-Space-Token',''), TOKEN) or self.headers.get('Content-Type','').split(';')[0] != content_type:
             return self.reply(403, {'error':'Local same-origin request required.'})
         try:
             size = int(self.headers.get('Content-Length','0'))
+            if upload:
+                from urllib.parse import unquote
+                data = json.loads(unquote(self.headers['X-Audio-Options']))
+                root = DATA / 'Transcriptions' / uid_key(data['uid'])
+                return self.reply(200, transcription['request'](root, dict(data, action='start'), self.rfile, size))
             if not 0 < size <= MAX_BYTES: return self.reply(413, {'error':'Invalid backup size.'})
             data = json.loads(self.rfile.read(size)); uid = data['uid']; uid_key(uid)
+            if self.path in ('/api/branding','/api/category-map'):
+                with LOCK:
+                    if self.path == '/api/category-map' and 'spaceCategory' in data:
+                        result = branding['space_request'](DATA, uid_key(uid), data)
+                    else:
+                        name = 'Branding' if self.path == '/api/branding' else data['map']
+                        folder = (branding['general_folder'](DATA, uid_key(uid)) if name == 'General'
+                                  else branding['map_folder'](DATA, uid_key(uid), name))
+                        result = branding['request'](folder, data)
+                return self.reply(200, {'workspace': result})
+            if self.path == '/api/server/restart':
+                with self.server.gate:
+                    if self.server.active_posts != 1:
+                        return self.reply(409, {'error':'Hay una operación en curso. Espera a que termine y vuelve a intentarlo.'})
+                    # Load the updated modules before giving up the current listener.
+                    subprocess.run(server_command('--check'), check=True, timeout=15)
+                    self.server.restarting = True
+                try:
+                    self.reply(202, {'restarting': True})
+                finally:
+                    self.server.shutdown()
+                return
+            if self.path == '/api/transcription':
+                root = DATA / 'Transcriptions' / uid_key(uid)
+                if data['action'] == 'start':
+                    steps = transcription['process'](root, data)
+                    first = next(steps)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/x-ndjson')
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    self.wfile.write(canonical(first) + b'\n')
+                    try:
+                        result = next(steps)
+                    except Exception as exc:
+                        result = {'error': str(exc)}
+                    self.wfile.write(canonical(result) + b'\n')
+                    return
+                result = transcription['request'](root, data)
+                if isinstance(result, Path):
+                    import shutil
+                    with result.open('rb') as file:
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/octet-stream')
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('Content-Length', str(result.stat().st_size))
+                        self.end_headers()
+                        shutil.copyfileobj(file, self.wfile)
+                    return
+                return self.reply(200, result)
+            if self.path == '/api/runners':
+                result = gravity.request(data['action'], data.get('enabled'))
+                result['windowsStartup'] = startup_state()
+                return self.reply(200, result)
             with LOCK:
                 if self.path == '/api/backup/status': result = status(uid)
                 elif self.path == '/api/backup/settings':
@@ -248,7 +339,7 @@ def scheduler():
                 marker = target.date().isoformat()
                 if LAUNCHED.get(key) == marker: continue
                 LAUNCHED[key] = marker
-            webbrowser.open(URL)
+            open_browser()
         except Exception as e: print('Backup scheduler:',e,file=sys.stderr)
 
 
@@ -257,24 +348,70 @@ def show_error(message):
     else: print(message,file=sys.stderr)
 
 
-def open_browser():
+def open_new_tab():
     if not webbrowser.open(URL): raise RuntimeError(f'Could not open browser. Open {URL} manually.')
 
 
+def open_browser():
+    if sys.platform != 'win32':
+        return open_new_tab()
+    # Chrome creates its own registered shortcut under a localized apps folder.
+    programs = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs'
+    for shortcut in programs.glob('*/Clusiv Space.lnk'):
+        if 'chrome' in shortcut.parent.name.lower():
+            os.startfile(shortcut)
+            return
+    # The Windows shortcut runs Python with -I, without the script directory
+    # on sys.path. Load only the local helper by its absolute path.
+    run_path(str(ROOT / 'browser_tabs.py'))['open_once'](open_new_tab)
+
+
+class LocalServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        self.gate = threading.Lock()
+        self.active_posts = 0
+        self.restarting = False
+        super().__init__(*args, **kwargs)
+
+    # Prevent two simultaneous Windows launches from sharing the same port.
+    allow_reuse_address = sys.platform != 'win32'
+
+
+def server_command(mode):
+    return [sys.executable, '-I', str(ROOT / 'servidor.py'), mode]
+
+
 def main():
+    if '--check' in sys.argv[1:]:
+        return
+    background = '--background' in sys.argv[1:]
     if LEGACY_DATA.exists() and not DATA.exists():
         raise RuntimeError('Legacy data found. Run scripts/migrate-clusiv-space-data.py before starting Clusiv Space.')
     if not (ROOT/'index.html').is_file(): raise RuntimeError('Extract all files together.')
-    try: server = ThreadingHTTPServer((HOST,PORT),Handler)
+    try: server = LocalServer((HOST,PORT),Handler)
     except OSError:
         try:
-            with urlopen(URL+'__clusiv_space_health',timeout=2) as r: marker=r.read()
+            # Probe the actual IPv4 listener, avoiding an IPv6 timeout on
+            # Windows. Keep the browser origin unchanged for local storage.
+            with urlopen(f'http://{HOST}:{PORT}/__clusiv_space_health',timeout=2) as r: marker=r.read()
             if marker != MARKER: raise RuntimeError('An older server or another program is using port 8000. Stop it first (see LEEME).')
         except Exception as exc: raise RuntimeError('Port 8000 is occupied. Stop the old server before upgrading.') from exc
-        open_browser(); return
+        if not background: open_browser()
+        return
     with server:
+        if sys.platform == 'win32' and '--restarted' not in sys.argv:
+            threading.Thread(target=gravity.boot, daemon=True).start()
         threading.Thread(target=scheduler,daemon=True).start()
-        open_browser(); server.serve_forever()
+        # The first page must be able to load while open_browser waits for
+        # its title to appear. Later launches check this server's health.
+        worker = threading.Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        if not background: open_browser()
+        worker.join()
+    if server.restarting:
+        with LOCK:
+            subprocess.Popen(server_command('--background') + ['--restarted'], cwd=ROOT,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 if __name__ == '__main__':
     try: main()

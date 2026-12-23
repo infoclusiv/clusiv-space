@@ -34,6 +34,8 @@ import com.example.util.DateFormatters
 import com.example.util.NotificationHelper
 import com.example.voice.OpenRouterModelOption
 import com.example.voice.OpenRouterPrefs
+import com.example.voice.OpenRouterKey
+import kotlinx.coroutines.withContext
 import com.example.voice.VoiceEngineMode
 import com.example.voice.VoiceLocaleOption
 import com.example.voice.VoicePreferences
@@ -69,7 +71,7 @@ fun SettingsPanel(
         item(key = "diagnostics_card", contentType = "settings_card") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -79,7 +81,7 @@ fun SettingsPanel(
                         text = "ESTADO DE DIAGNÓSTICO",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6750A4),
+                        color = SpaceBlue,
                         letterSpacing = 1.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -96,7 +98,7 @@ fun SettingsPanel(
                     )
 
                     HorizontalDivider(
-                        color = Color(0xFFCAC4D0).copy(alpha = 0.4f),
+                        color = Color(0xFFC6D5EC).copy(alpha = 0.4f),
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
 
@@ -126,7 +128,7 @@ fun SettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_widget_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -137,13 +139,13 @@ fun SettingsPanel(
                         text = "WIDGET EN PANTALLA DE INICIO",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6750A4),
+                        color = SpaceBlue,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = "Pon el botón de nota de voz en el inicio de tu celular para grabar y crear recordatorios con un solo toque.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
 
                     Row(
@@ -164,7 +166,7 @@ fun SettingsPanel(
                             ) {}
                             Surface(
                                 shape = androidx.compose.foundation.shape.CircleShape,
-                                color = Color(0xFF5B63F6),
+                                color = SpaceBlue,
                                 shadowElevation = 4.dp,
                                 border = BorderStroke(1.5.dp, Color(0x55FFFFFF)),
                                 modifier = Modifier.size(52.dp)
@@ -207,7 +209,7 @@ fun SettingsPanel(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5B63F6),
+                            containerColor = SpaceBlue,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
@@ -244,7 +246,7 @@ fun SettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("openrouter_model_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -255,15 +257,16 @@ fun SettingsPanel(
                         text = "MODELO DE VOZ CON IA (OPENROUTER)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6750A4),
+                        color = SpaceBlue,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = "Elige si prefieres el enrutador automático gratuito o probar un modelo específico para interpretar tus recordatorios por voz.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
 
+                    OpenRouterCredentials(context)
                     OpenRouterModelOption.entries.forEach { option ->
                         val isSelected = selectedModelId == option.modelId
                         Surface(
@@ -272,10 +275,10 @@ fun SettingsPanel(
                                 OpenRouterPrefs.setSelectedModelId(context, option.modelId)
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) Color(0xFFEADDFF) else Color.White,
+                            color = if (isSelected) SpaceIce else Color.White,
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) Color(0xFF6750A4) else Color(0xFFCAC4D0)
+                                color = if (isSelected) SpaceBlue else Color(0xFFC6D5EC)
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -298,12 +301,12 @@ fun SettingsPanel(
                                         text = option.displayName,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1D1B20)
+                                        color = SpaceInk
                                     )
                                     Text(
                                         text = option.subtitle,
                                         fontSize = 11.5.sp,
-                                        color = Color(0xFF49454F),
+                                        color = SpaceSlate,
                                         lineHeight = 15.sp
                                     )
                                 }
@@ -332,7 +335,7 @@ fun SettingsPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("voice_recognition_settings_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -343,13 +346,13 @@ fun SettingsPanel(
                         text = "RECONOCIMIENTO DE VOZ (100% GRATUITO)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF6750A4),
+                        color = SpaceBlue,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = "Ajusta el motor de transcripción y tu acento de español para obtener texto más exacto sin costo.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
 
                     VoiceEngineMode.entries.forEach { mode ->
@@ -361,10 +364,10 @@ fun SettingsPanel(
                                 VoicePreferences.setEngineMode(context, mode)
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) Color(0xFFEADDFF) else Color.White,
+                            color = if (isSelected) SpaceIce else Color.White,
                             border = BorderStroke(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) Color(0xFF6750A4) else Color(0xFFCAC4D0)
+                                color = if (isSelected) SpaceBlue else Color(0xFFC6D5EC)
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -387,7 +390,7 @@ fun SettingsPanel(
                                         text = mode.displayName,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1D1B20)
+                                        color = SpaceInk
                                     )
                                     Text(
                                         text = if (isOnDeviceUnavailable) {
@@ -396,7 +399,7 @@ fun SettingsPanel(
                                             mode.subtitle
                                         },
                                         fontSize = 11.5.sp,
-                                        color = Color(0xFF49454F),
+                                        color = SpaceSlate,
                                         lineHeight = 15.sp
                                     )
                                 }
@@ -405,7 +408,7 @@ fun SettingsPanel(
                     }
 
                     HorizontalDivider(
-                        color = Color(0xFFCAC4D0).copy(alpha = 0.4f),
+                        color = Color(0xFFC6D5EC).copy(alpha = 0.4f),
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
 
@@ -413,7 +416,7 @@ fun SettingsPanel(
                         text = "Acento / Idioma del dictado",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF1D1B20)
+                        color = SpaceInk
                     )
 
                     FlowRow(
@@ -436,8 +439,8 @@ fun SettingsPanel(
                                     )
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFFEADDFF),
-                                    selectedLabelColor = Color(0xFF21005D)
+                                    selectedContainerColor = SpaceIce,
+                                    selectedLabelColor = Color(0xFF153B85)
                                 ),
                                 modifier = Modifier.testTag("voice_locale_${localeOption.name.lowercase()}")
                             )
@@ -445,7 +448,7 @@ fun SettingsPanel(
                     }
 
                     HorizontalDivider(
-                        color = Color(0xFFCAC4D0).copy(alpha = 0.4f),
+                        color = Color(0xFFC6D5EC).copy(alpha = 0.4f),
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
 
@@ -459,12 +462,12 @@ fun SettingsPanel(
                                 text = "Revisar texto antes de guardar",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF1D1B20)
+                                color = SpaceInk
                             )
                             Text(
                                 text = "Te permite editar el título o elegir otra interpretación antes de crear el recordatorio.",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF49454F),
+                                color = SpaceSlate,
                                 lineHeight = 15.sp
                             )
                         }
@@ -476,9 +479,9 @@ fun SettingsPanel(
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF6750A4),
-                                uncheckedThumbColor = Color(0xFF49454F),
-                                uncheckedTrackColor = Color(0xFFF3EDF7)
+                                checkedTrackColor = SpaceBlue,
+                                uncheckedThumbColor = SpaceSlate,
+                                uncheckedTrackColor = SpaceMist
                             ),
                             modifier = Modifier.testTag("voice_review_before_save_switch")
                         )
@@ -509,7 +512,7 @@ fun SettingsPanel(
 
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("battery_alert_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -524,7 +527,7 @@ fun SettingsPanel(
                             text = "RECORDATORIO DE BATERÍA BAJA",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             letterSpacing = 1.sp
                         )
                         Switch(
@@ -541,9 +544,9 @@ fun SettingsPanel(
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = Color(0xFF6750A4),
-                                uncheckedThumbColor = Color(0xFF49454F),
-                                uncheckedTrackColor = Color(0xFFF3EDF7)
+                                checkedTrackColor = SpaceBlue,
+                                uncheckedThumbColor = SpaceSlate,
+                                uncheckedTrackColor = SpaceMist
                             ),
                             modifier = Modifier.testTag("battery_alert_switch")
                         )
@@ -554,7 +557,7 @@ fun SettingsPanel(
                     Text(
                         text = "Recibe un aviso especial automáticamente cuando el nivel de batería del celular alcance el 20%.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -571,9 +574,9 @@ fun SettingsPanel(
                         enabled = batteryAlertEnabled,
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF6750A4),
-                            focusedLabelColor = Color(0xFF6750A4),
-                            unfocusedBorderColor = Color(0xFFCAC4D0)
+                            focusedBorderColor = SpaceBlue,
+                            focusedLabelColor = SpaceBlue,
+                            unfocusedBorderColor = Color(0xFFC6D5EC)
                         )
                     )
                 }
@@ -583,7 +586,7 @@ fun SettingsPanel(
         item(key = "push_simulator_card", contentType = "settings_card") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEADDFF)),
+                colors = CardDefaults.cardColors(containerColor = SpaceIce),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -593,14 +596,14 @@ fun SettingsPanel(
                         text = "SIMULADOR DE ALERTA PUSH",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF21005D),
+                        color = Color(0xFF153B85),
                         letterSpacing = 1.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Prueba el sistema simulando un aviso instantáneo en este teléfono.",
                         fontSize = 13.sp,
-                        color = Color(0xFF21005D).copy(alpha = 0.8f)
+                        color = Color(0xFF153B85).copy(alpha = 0.8f)
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -616,7 +619,7 @@ fun SettingsPanel(
                             )
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF6750A4),
+                            containerColor = SpaceBlue,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
@@ -641,9 +644,9 @@ fun SettingsPanel(
                             )
                         },
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color(0xFF21005D)
+                            contentColor = Color(0xFF153B85)
                         ),
-                        border = BorderStroke(1.dp, Color(0xFF6750A4)),
+                        border = BorderStroke(1.dp, SpaceBlue),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -672,7 +675,7 @@ fun SettingsPanel(
 
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("cloud_sync_card"),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -688,7 +691,7 @@ fun SettingsPanel(
                             text = "CUENTA GOOGLE Y SINCRONIZACIÓN PC",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             letterSpacing = 1.sp
                         )
                         val hasConfirmedReads = cloudSyncState is CloudSyncUiState.Active &&
@@ -697,7 +700,7 @@ fun SettingsPanel(
                             shape = RoundedCornerShape(8.dp),
                             color = when {
                                 hasSyncError -> MaterialTheme.colorScheme.errorContainer
-                                awaitingConfirmation -> Color(0xFFEADDFF)
+                                awaitingConfirmation -> SpaceIce
                                 hasConfirmedReads -> Color(0xFFE2F3E7)
                                 else -> Color(0xFFE0E0E0)
                             }
@@ -713,9 +716,9 @@ fun SettingsPanel(
                                 fontWeight = FontWeight.Bold,
                                 color = when {
                                     hasSyncError -> MaterialTheme.colorScheme.onErrorContainer
-                                    awaitingConfirmation -> Color(0xFF21005D)
+                                    awaitingConfirmation -> Color(0xFF153B85)
                                     hasConfirmedReads -> Color(0xFF1E6F38)
-                                    else -> Color(0xFF49454F)
+                                    else -> SpaceSlate
                                 },
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
@@ -726,7 +729,7 @@ fun SettingsPanel(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color.White,
-                            border = BorderStroke(1.dp, Color(0xFFCAC4D0).copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, Color(0xFFC6D5EC).copy(alpha = 0.6f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -737,7 +740,7 @@ fun SettingsPanel(
                                 Icon(
                                     imageVector = Icons.Default.AccountCircle,
                                     contentDescription = "Cuenta de Google conectada",
-                                    tint = Color(0xFF6750A4),
+                                    tint = SpaceBlue,
                                     modifier = Modifier.size(34.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
@@ -746,14 +749,14 @@ fun SettingsPanel(
                                             text = userDisplayName,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp,
-                                            color = Color(0xFF1D1B20)
+                                            color = SpaceInk
                                         )
                                     }
                                     if (!userEmail.isNullOrBlank()) {
                                         Text(
                                             text = userEmail,
                                             fontSize = 12.sp,
-                                            color = Color(0xFF49454F)
+                                            color = SpaceSlate
                                         )
                                     }
                                 }
@@ -764,7 +767,7 @@ fun SettingsPanel(
                     Text(
                         text = "Tus recordatorios, tareas y notas se sincronizan con tu cuenta de Google. Los cambios pueden quedar pendientes hasta que se confirme su recepción en la nube.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
 
                     if (cloudSyncState is CloudSyncUiState.Error) {
@@ -787,7 +790,7 @@ fun SettingsPanel(
                         text = pendingTransfers?.let { "Transferencias recurrentes por confirmar: $it" }
                             ?: "Consultando transferencias recurrentes…",
                         fontSize = 12.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
                     if (conflicts.isNotEmpty()) {
                         Text(
@@ -822,7 +825,7 @@ fun SettingsPanel(
                         },
                         enabled = !isSyncing,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF6750A4),
+                            containerColor = SpaceBlue,
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(12.dp),
@@ -881,7 +884,7 @@ fun SettingsPanel(
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
                 shape = RoundedCornerShape(20.dp)
             ) {
                 Column(
@@ -896,14 +899,14 @@ fun SettingsPanel(
                             text = "COPIA DE SEGURIDAD TOTAL (MIGRACIÓN)",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             letterSpacing = 1.sp
                         )
                         if (isExporting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = Color(0xFF6750A4)
+                                color = SpaceBlue
                             )
                         }
                     }
@@ -911,7 +914,7 @@ fun SettingsPanel(
                     Text(
                         text = "Genera un respaldo completo de tu base de datos: incluye todos tus recordatorios activos, historial, tareas y notas para que nunca pierdas tu información.",
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -952,7 +955,7 @@ fun SettingsPanel(
                             },
                             enabled = !isExporting,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF6750A4),
+                                containerColor = SpaceBlue,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(12.dp),
@@ -993,8 +996,8 @@ fun SettingsPanel(
                             },
                             enabled = !isExporting,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFEADDFF),
-                                contentColor = Color(0xFF21005D)
+                                containerColor = SpaceIce,
+                                contentColor = Color(0xFF153B85)
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
@@ -1022,7 +1025,7 @@ fun SettingsPanel(
                             },
                             enabled = !isExporting,
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFF6750A4)
+                                contentColor = SpaceBlue
                             ),
                             border = BorderStroke(1.dp, Color(0xFF79747E)),
                             shape = RoundedCornerShape(12.dp),
@@ -1039,9 +1042,9 @@ fun SettingsPanel(
                                 showImportDialog = true
                             },
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFF6750A4)
+                                contentColor = SpaceBlue
                             ),
-                            border = BorderStroke(1.dp, Color(0xFF6750A4)),
+                            border = BorderStroke(1.dp, SpaceBlue),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1.3f)
                         ) {
@@ -1063,7 +1066,7 @@ fun SettingsPanel(
                             .fillMaxHeight(0.85f)
                             .padding(8.dp),
                         shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF7FF))
+                        colors = CardDefaults.cardColors(containerColor = SpaceCanvas)
                     ) {
                         Column(
                             modifier = Modifier
@@ -1074,13 +1077,13 @@ fun SettingsPanel(
                                 text = "Detalles de la Copia",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
-                                color = Color(0xFF1D1B20)
+                                color = SpaceInk
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Esta es la lista exacta de todos los elementos encontrados en la base de datos que se incluirán en tu copia de seguridad:",
                                 fontSize = 12.sp,
-                                color = Color(0xFF49454F)
+                                color = SpaceSlate
                             )
                             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1089,7 +1092,7 @@ fun SettingsPanel(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Surface(
-                                    color = Color(0xFFE8DEF8),
+                                    color = Color(0xFFC5F4EF),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -1134,7 +1137,7 @@ fun SettingsPanel(
                                 Text(
                                     text = "Respaldo de sincronización: ${res.pendingTransfersCount} envíos pendientes • ${res.unresolvedConflictsCount} conflictos sin resolver",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF6750A4),
+                                    color = SpaceBlue,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -1163,7 +1166,7 @@ fun SettingsPanel(
                                                 text = "RECORDATORIOS Y TAREAS (${res.remindersList.size})",
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 12.sp,
-                                                color = Color(0xFF6750A4),
+                                                color = SpaceBlue,
                                                 letterSpacing = 0.5.sp,
                                                 modifier = Modifier.padding(vertical = 4.dp)
                                             )
@@ -1181,7 +1184,7 @@ fun SettingsPanel(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 color = if (isAct) Color.White else Color(0xFFF9F9F9),
                                                 shape = RoundedCornerShape(10.dp),
-                                                border = BorderStroke(1.dp, if (isAct) Color(0xFFEADDFF) else Color(0xFFEEEEEE))
+                                                border = BorderStroke(1.dp, if (isAct) SpaceIce else Color(0xFFEEEEEE))
                                             ) {
                                                 Column(modifier = Modifier.padding(10.dp)) {
                                                     Row(
@@ -1193,17 +1196,17 @@ fun SettingsPanel(
                                                             text = item.title,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 14.sp,
-                                                            color = Color(0xFF1D1B20),
+                                                            color = SpaceInk,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         Surface(
-                                                            color = if (isAct) Color(0xFFE8DEF8) else Color(0xFFE0E0E0),
+                                                            color = if (isAct) Color(0xFFC5F4EF) else Color(0xFFE0E0E0),
                                                             shape = RoundedCornerShape(4.dp)
                                                         ) {
                                                             Text(
                                                                 text = if (isAct) "Activo" else "Historial",
                                                                 fontSize = 10.sp,
-                                                                color = if (isAct) Color(0xFF6750A4) else Color(0xFF666666),
+                                                                color = if (isAct) SpaceBlue else Color(0xFF666666),
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                             )
                                                         }
@@ -1212,7 +1215,7 @@ fun SettingsPanel(
                                                         Text(
                                                             text = item.description,
                                                             fontSize = 12.sp,
-                                                            color = Color(0xFF49454F),
+                                                            color = SpaceSlate,
                                                             maxLines = 2
                                                         )
                                                     }
@@ -1255,13 +1258,13 @@ fun SettingsPanel(
                                                         text = note.title,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 14.sp,
-                                                        color = Color(0xFF1D1B20)
+                                                        color = SpaceInk
                                                     )
                                                     if (note.content.isNotBlank()) {
                                                         Text(
                                                             text = note.content,
                                                             fontSize = 12.sp,
-                                                            color = Color(0xFF49454F),
+                                                            color = SpaceSlate,
                                                             maxLines = 2
                                                         )
                                                     }
@@ -1286,7 +1289,7 @@ fun SettingsPanel(
                                 Button(
                                     onClick = { showPreviewDialog = false },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF6750A4),
+                                        containerColor = SpaceBlue,
                                         contentColor = Color.White
                                     ),
                                     shape = RoundedCornerShape(12.dp)
@@ -1306,7 +1309,7 @@ fun SettingsPanel(
                             .fillMaxWidth()
                             .padding(16.dp),
                         shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF7FF))
+                        colors = CardDefaults.cardColors(containerColor = SpaceCanvas)
                     ) {
                         Column(
                             modifier = Modifier
@@ -1318,13 +1321,13 @@ fun SettingsPanel(
                                 text = "Restaurar Copia de Seguridad",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp,
-                                color = Color(0xFF1D1B20)
+                                color = SpaceInk
                             )
 
                             Text(
                                 text = "Pega a continuación el código JSON de tu copia de seguridad para restaurar todos tus recordatorios, tareas y notas.",
                                 fontSize = 13.sp,
-                                color = Color(0xFF49454F)
+                                color = SpaceSlate
                             )
 
                             OutlinedTextField(
@@ -1345,7 +1348,7 @@ fun SettingsPanel(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TextButton(onClick = { showImportDialog = false }) {
-                                    Text("Cancelar", color = Color(0xFF6750A4))
+                                    Text("Cancelar", color = SpaceBlue)
                                 }
 
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1370,7 +1373,7 @@ fun SettingsPanel(
                                     },
                                     enabled = importText.isNotBlank(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFF6750A4),
+                                        containerColor = SpaceBlue,
                                         contentColor = Color.White
                                     ),
                                     shape = RoundedCornerShape(12.dp)
@@ -1398,9 +1401,9 @@ fun SettingsPanel(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF101522),
+                        color = Color.White,
                         shadowElevation = 4.dp,
-                        border = BorderStroke(1.dp, Color(0xFF1E283C)),
+                        border = BorderStroke(1.dp, Color(0xFFDDE6F4)),
                         modifier = Modifier.size(60.dp)
                     ) {
                         Image(
@@ -1425,13 +1428,13 @@ fun SettingsPanel(
                         Text(
                             text = "Diseño minimalista y ligero con notificaciones nativas de alta precisión.",
                             fontSize = 12.sp,
-                            color = Color(0xFF49454F),
+                            color = SpaceSlate,
                             lineHeight = 16.sp
                         )
                         Text(
                             text = "Jetpack Compose & Material 3",
                             fontSize = 11.sp,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -1454,8 +1457,8 @@ fun DiagnosticRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1D1B20))
-            Text(text = desc, fontSize = 11.sp, color = Color(0xFF49454F))
+            Text(text = title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SpaceInk)
+            Text(text = desc, fontSize = 11.sp, color = SpaceSlate)
         }
         Spacer(modifier = Modifier.width(12.dp))
         Button(
@@ -1472,5 +1475,48 @@ fun DiagnosticRow(
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+@Composable
+private fun OpenRouterCredentials(context: Context) {
+    var input by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(context) {
+        saved = withContext(Dispatchers.IO) { OpenRouterKey.read(context).isNotBlank() }
+        busy = false
+    }
+    fun update(value: String) {
+        busy = true
+        scope.launch {
+            failed = withContext(Dispatchers.IO) {
+                runCatching { OpenRouterKey.save(context, value) }.isFailure
+            }
+            if (!failed) {
+                saved = value.isNotEmpty()
+                input = ""
+            }
+            busy = false
+        }
+    }
+    Text("Con una clave, el texto de tus recordatorios de voz se envía a OpenRouter para interpretarlo.", fontSize = 13.sp)
+    OutlinedTextField(
+        value = input, onValueChange = { input = it.trim() },
+        label = { Text(if (saved) "Cambiar clave guardada" else "Clave API de OpenRouter") },
+        singleLine = true, enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+        )
+    )
+    if (failed) Text("No se pudo actualizar la clave.", color = MaterialTheme.colorScheme.error)
+    Row {
+        Button(onClick = { update(input) }, enabled = !busy && input.isNotBlank() &&
+            input.all { it.code in 33..126 }) { Text("Guardar clave") }
+        if (saved) TextButton(onClick = { update("") }, enabled = !busy) { Text("Quitar clave") }
     }
 }

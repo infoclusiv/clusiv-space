@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+data class SpaceProject(val id:String, val category:String, val name:String)
+
 class CloudSyncRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
@@ -47,6 +49,41 @@ class CloudSyncRepository(
 
     private fun notesCollection(uid: String) =
         db.collection("users").document(uid).collection("notes")
+
+    private fun projects(uid:String) = db.collection("users").document(requireUserId(uid)).collection("projects")
+
+    fun observeProjects(uid:String) = projects(uid).snapshots().map { snapshot ->
+        snapshot.documents.mapNotNull { doc ->
+            SpaceProject(doc.id, doc.getString("category") ?: return@mapNotNull null,
+                doc.getString("name") ?: return@mapNotNull null)
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    suspend fun addProject(uid:String, category:String, name:String):String =
+        projects(uid).add(mapOf("category" to category, "name" to name)).await().id
+
+    fun observeMapNotes(userId: String) = db.collection("users").document(requireUserId(userId))
+        .collection("mapNotes").snapshots().map { snapshot ->
+            readMapNotes(snapshot.documents.mapNotNull { part ->
+                MapPart(part.id.substringBeforeLast('_'), part.id.substringAfterLast('_').toIntOrNull() ?: return@mapNotNull null,
+                    part.getLong("revision") ?: return@mapNotNull null,
+                    part.getLong("count")?.toInt() ?: return@mapNotNull null,
+                    part.getString("payload") ?: return@mapNotNull null)
+            })
+        }
+
+    fun observePausedCategories(userId: String) = observeNames(userId, "categoryPauses")
+    fun observeCategoryCatalog(userId: String) = observeNames(userId, "categoryCatalog")
+
+    private fun observeNames(userId: String, preference: String): Flow<Set<String>> = flow {
+        val ref = db.collection("users").document(requireUserId(userId))
+            .collection("preferences").document(preference)
+        ref.snapshots().collect { snapshot ->
+            if (snapshot.exists() || !snapshot.metadata.isFromCache) {
+                emit((snapshot.get("names") as? List<*>).orEmpty().filterIsInstance<String>().toSet())
+            }
+        }
+    }
 
     fun observeReminders(userId: String): Flow<CloudSnapshotBatch<CloudReminder>> = flow {
         val uid = requireUserId(userId)
@@ -108,14 +145,16 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun createReminder(userId: String, reminder: Reminder, cloudId: String): Result<String> {
+    suspend fun createReminder(userId: String, reminder: Reminder, cloudId: String, projectId: String = ""): Result<String> {
         val targetId = cloudId.takeIf { VALID_ID_REGEX.matches(it) } ?: generateValidId()
         var docPath = "users/$userId/reminders/$targetId"
         return try {
             val uid = requireUserId(userId)
             val docRef = remindersCollection(uid).document(targetId)
             docPath = docRef.path
-            docRef.set(CloudReminder.toCreateMap(uid, reminder)).await()
+            val fields = CloudReminder.toCreateMap(uid, reminder).toMutableMap()
+            if (projectId.isNotBlank() && reminder.type=="TASK") fields["projectId"] = projectId
+            docRef.set(fields).await()
             Result.success(targetId)
         } catch (e: CancellationException) {
             throw e
@@ -134,7 +173,9 @@ class CloudSyncRepository(
             val docRef = remindersCollection(uid).document(cloudId)
             docPath = docRef.path
             try {
-                docRef.update(CloudReminder.toUpdateMap(reminder)).await()
+                val updates = CloudReminder.toUpdateMap(reminder).toMutableMap()
+                if (reminder.type!="TASK") updates["projectId"] = ""
+                docRef.update(updates).await()
             } catch (notFound: FirebaseFirestoreException) {
                 if (notFound.code == FirebaseFirestoreException.Code.NOT_FOUND) {
                     docRef.set(CloudReminder.toCreateMap(uid, reminder)).await()
@@ -151,13 +192,12 @@ class CloudSyncRepository(
         }
     }
 
-    fun queueCompletion(userId: String, cloudId: String, completed: Boolean) {
+    fun queueCompletion(userId: String, cloudId: String, completed: Boolean, nextDue: Long? = null) {
         val uid = requireUserId(userId)
         require(VALID_ID_REGEX.matches(cloudId))
-        remindersCollection(uid).document(cloudId).update(mapOf(
-            "completed" to completed,
-            "updatedAt" to FieldValue.serverTimestamp()
-        )).addOnFailureListener { handleFirestoreError(it, OperationType.UPDATE, "users/$uid/reminders/$cloudId") }
+        val updates = mutableMapOf<String, Any>("completed" to completed, "updatedAt" to FieldValue.serverTimestamp())
+        if (nextDue != null) updates["dateTimeMillis"] = nextDue
+        remindersCollection(uid).document(cloudId).update(updates).addOnFailureListener { handleFirestoreError(it, OperationType.UPDATE, "users/$uid/reminders/$cloudId") }
     }
 
     suspend fun updateReminderStatus(
@@ -248,7 +288,9 @@ class CloudSyncRepository(
                     } else {
                         local
                     }
-                    tx.set(occurrenceRef, CloudReminder.toCreateMap(uid, toCreate))
+                    val fields = CloudReminder.toCreateMap(uid, toCreate).toMutableMap()
+                    if (toCreate.type=="TASK") parent.getString("projectId")?.let { fields["projectId"] = it }
+                    tx.set(occurrenceRef, fields)
                 }
                 tx.update(seriesRef, mapOf(
                     "dateTimeMillis" to entry.nextMillis,

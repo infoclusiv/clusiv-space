@@ -142,11 +142,21 @@ fun ReminderApp(
     var hasExactAlarmPermission by remember { mutableStateOf(true) }
     var hasPromptedNotificationPermission by remember { mutableStateOf(false) }
 
-    var selectedTab by remember { mutableStateOf("Próximos") }
+    var selectedTab by remember { mutableStateOf("Hoy") }
+    var previousTab by remember { mutableStateOf("Hoy") }
+    var space by remember { mutableStateOf<String?>(null) }
+    var createMenu by remember { mutableStateOf(false) }
+    var newType by remember { mutableStateOf("REMINDER") }
+    val nativeNotes by noteViewModel.allNotes.collectAsStateWithLifecycle()
+    val maps by viewModel.mapNotes.collectAsStateWithLifecycle()
+    val notes = remember(nativeNotes, maps) { maps.library(nativeNotes) }
+    var reading by remember(maps) { mutableStateOf<Note?>(null) }
+    val openNote: (Note) -> Unit = { if (it.id == -1) reading = it else currentEditNote = it }
+    reading?.let { MapNoteReader(it, maps.images[it.cloudId].orEmpty()) { reading = null } }
 
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var searchScopeTab by remember { mutableStateOf("Todos") }
+
     val searchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(isVoiceFlowActive) {
@@ -154,7 +164,7 @@ fun ReminderApp(
             isAddingNote = false
             currentEditNote = null
             isSearchActive = false
-            selectedTab = "Próximos"
+            selectedTab = "Hoy"
         }
     }
 
@@ -203,13 +213,50 @@ fun ReminderApp(
         }
     }
 
-    val filteredReminders = remember(reminders, selectedTab, currentTimeMillis) {
-        if (selectedTab != "Próximos" && selectedTab != "Historial") {
-            emptyList()
-        } else {
-            reminders.filter { reminder ->
-                val isHistorical = reminder.isCompleted
-                if (selectedTab == "Próximos") !isHistorical else isHistorical
+    val showHeader = !isSearchActive && !isAddingReminder && currentEditReminder==null && !isVoiceFlowActive
+    SideEffect {
+        activity?.window?.let { window ->
+            androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
+                isAppearanceLightStatusBars = !showHeader
+                isAppearanceLightNavigationBars = true
+            }
+        }
+    }
+    val today=dayAt(currentTimeMillis)
+    var agendaDay by remember { mutableLongStateOf(today) }
+    val filteredReminders=remember(reminders){reminders.filter{it.isCompleted}}
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val assignments by viewModel.taskProjects.collectAsStateWithLifecycle()
+    var projectId by remember(space) { mutableStateOf("") }
+    var creatingProject by remember(space) { mutableStateOf(false) }
+    val categoryProjects = projects.filter { it.category == space }
+    if (creatingProject && space!=null) {
+        NewProjectDialog(categoryProjects, { creatingProject=false }) { name, failed ->
+            val category = space ?: return@NewProjectDialog
+            viewModel.createProject(category, name) { id ->
+                if (id==null) failed()
+                else if (space==category) { projectId=id; creatingProject=false }
+            }
+        }
+    }
+    val creationCategory=if(selectedTab=="Espacios")space ?: "General" else "General"
+    BackHandler(enabled=!isSearchActive && !isAddingNote && !isAddingReminder && currentEditReminder==null && currentEditNote==null &&
+        !isVoiceFlowActive && selectedTab!="Hoy") {
+        when {
+            selectedTab=="Ajustes" -> selectedTab=previousTab
+            selectedTab=="Espacios" && space!=null -> space=null
+            else -> selectedTab="Hoy"
+        }
+    }
+    if(createMenu) SpaceCreate({createMenu=false}) { choice->
+        createMenu=false
+        when(choice){
+            "Nota" -> isAddingNote=true
+            "Dictar por voz" -> isVoiceFlowActive=true
+            else -> {
+                newType=if(choice=="Tarea")"TASK" else "REMINDER"
+                startAddingWithVoice=false
+                isAddingReminder=true
             }
         }
     }
@@ -217,6 +264,10 @@ fun ReminderApp(
     if (isAddingReminder || currentEditReminder != null) {
         AddEditReminderScreen(
             reminder = currentEditReminder,
+            defaultCategory=creationCategory,
+            defaultType=newType,
+            defaultDay=if(selectedTab=="Agenda" && agendaDay!=today) agendaDay else null,
+            onDelete = viewModel::deleteReminder,
             startWithVoice = startAddingWithVoice,
             onDismiss = {
                 isAddingReminder = false
@@ -260,7 +311,8 @@ fun ReminderApp(
                         type,
                         includeOnHolidays,
                         imageUris,
-                        playAlarmSound
+                        playAlarmSound,
+                        projectId = categoryProjects.firstOrNull { it.id==projectId && it.category==category && type=="TASK" }?.id.orEmpty()
                     )
                     isAddingReminder = false
                     startAddingWithVoice = false
@@ -271,6 +323,7 @@ fun ReminderApp(
     } else if (isAddingNote || currentEditNote != null) {
         AddEditNoteScreen(
             note = currentEditNote,
+            defaultCategory=creationCategory,
             onDismiss = {
                 isAddingNote = false
                 currentEditNote = null
@@ -302,7 +355,7 @@ fun ReminderApp(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Cerrar búsqueda",
-                                    tint = Color(0xFF1D1B20)
+                                    tint = SpaceInk
                                 )
                             }
                         },
@@ -312,9 +365,9 @@ fun ReminderApp(
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
                                     Text(
-                                        text = "Buscar en recordatorios...",
+                                        text = "Buscar tareas, avisos y notas",
                                         fontSize = 16.sp,
-                                        color = Color(0xFF49454F).copy(alpha = 0.6f)
+                                        color = SpaceSlate.copy(alpha = 0.6f)
                                     )
                                 },
                                 singleLine = true,
@@ -327,7 +380,7 @@ fun ReminderApp(
                                 ),
                                 textStyle = LocalTextStyle.current.copy(
                                     fontSize = 16.sp,
-                                    color = Color(0xFF1D1B20)
+                                    color = SpaceInk
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -344,214 +397,40 @@ fun ReminderApp(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Borrar texto",
-                                        tint = Color(0xFF49454F)
+                                        tint = SpaceSlate
                                     )
                                 }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color(0xFFFEF7FF)
+                            containerColor = SpaceCanvas
                         )
                     )
                 } else {
-                    TopAppBar(
-                        title = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                if (selectedTab == "Notas") {
-                                    Icon(
-                                        imageVector = Icons.Default.Notes,
-                                        contentDescription = null,
-                                        tint = Color(0xFF6750A4),
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                } else {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFF101522),
-                                        shadowElevation = 2.dp,
-                                        border = BorderStroke(1.dp, Color(0xFF1E283C)),
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Image(
-                                            painter = painterResource(id = com.example.R.drawable.img_reminder_logo),
-                                            contentDescription = "Logo",
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(10.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = if (selectedTab == "Notas") "Notas" else context.getString(com.example.R.string.app_name),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 20.sp,
-                                    color = Color(0xFF1D1B20)
-                                )
-                            }
-                        },
-                        actions = {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFFEDE7F6).copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .size(42.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { isSearchActive = true },
-                                    modifier = Modifier.testTag("search_icon_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Buscar",
-                                        tint = Color(0xFF1D1B20),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color(0xFFFEF7FF)
-                        )
-                    )
+                    val back: (() -> Unit)? = when {
+                        selectedTab=="Ajustes" -> { { selectedTab=previousTab } }
+                        selectedTab=="Espacios" && space!=null -> { { space=null } }
+                        else -> null
+                    }
+                    SpaceHeader(if(selectedTab=="Espacios")space ?: selectedTab else selectedTab,today,back,
+                        {isSearchActive=true},{if(selectedTab!="Ajustes"){previousTab=selectedTab;selectedTab="Ajustes"} else selectedTab=previousTab})
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xFFF3EDF7),
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                ) {
-                    val navItemColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF1D192B),
-                        selectedTextColor = Color(0xFF1D192B),
-                        indicatorColor = Color(0xFFE8DEF8),
-                        unselectedIconColor = Color(0xFF1D192B).copy(alpha = 0.6f),
-                        unselectedTextColor = Color(0xFF1D192B).copy(alpha = 0.6f)
-                    )
-                    NavigationBarItem(
-                        selected = !isSearchActive && selectedTab == "Próximos",
-                        onClick = {
-                            selectedTab = "Próximos"
-                            isSearchActive = false
-                        },
-                        icon = { Icon(Icons.Default.Schedule, contentDescription = "Próximos") },
-                        label = { Text("Próximos") },
-                        modifier = Modifier.testTag("nav_tab_proximos"),
-                        colors = navItemColors
-                    )
-                    NavigationBarItem(
-                        selected = !isSearchActive && selectedTab == "Notas",
-                        onClick = {
-                            selectedTab = "Notas"
-                            isSearchActive = false
-                        },
-                        icon = { Icon(Icons.Default.Notes, contentDescription = "Notas") },
-                        label = { Text("Notas") },
-                        modifier = Modifier.testTag("nav_tab_notas"),
-                        colors = navItemColors
-                    )
-                    NavigationBarItem(
-                        selected = !isSearchActive && selectedTab == "Historial",
-                        onClick = {
-                            selectedTab = "Historial"
-                            isSearchActive = false
-                        },
-                        icon = { Icon(Icons.Default.History, contentDescription = "Historial") },
-                        label = { Text("Historial") },
-                        modifier = Modifier.testTag("nav_tab_historial"),
-                        colors = navItemColors
-                    )
-                    NavigationBarItem(
-                        selected = !isSearchActive && selectedTab == "Ajustes",
-                        onClick = {
-                            selectedTab = "Ajustes"
-                            isSearchActive = false
-                        },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = "Ajustes") },
-                        label = { Text("Ajustes") },
-                        modifier = Modifier.testTag("nav_tab_ajustes"),
-                        colors = navItemColors
-                    )
-                }
+                if (!isSearchActive) SpaceDock(selectedTab,{
+                    selectedTab=it
+                    space=null
+                    if(it=="Agenda") agendaDay=today
+                },{createMenu=true})
             },
-            floatingActionButton = {
-                if (selectedTab != "Ajustes") {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    ) {
-                        if (selectedTab == "Notas") {
-                            FloatingActionButton(
-                                onClick = { isAddingNote = true },
-                                containerColor = Color(0xFFD3E3FD),
-                                contentColor = Color(0xFF001D35),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.testTag("add_reminder_fab")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Agregar nota",
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        } else {
-                            // Secondary action: manual creation (+)
-                            FloatingActionButton(
-                                onClick = {
-                                    startAddingWithVoice = false
-                                    isAddingReminder = true
-                                },
-                                containerColor = Color(0xFFE9EEF8),
-                                contentColor = Color(0xFF1D2238),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("add_reminder_fab")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Crear recordatorio manualmente",
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            // Primary action: voice note reminder (Mic)
-                            FloatingActionButton(
-                                onClick = { isVoiceFlowActive = true },
-                                containerColor = Color(0xFF5B63F6),
-                                contentColor = Color.White,
-                                shape = CircleShape,
-                                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-                                modifier = Modifier
-                                    .size(60.dp)
-                                    .testTag("voice_add_reminder_fab")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Crear recordatorio por voz",
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            containerColor = Color(0xFFFEF7FF)
+            containerColor = Color.Transparent,
+            modifier = Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(SpaceMist,SpaceCanvas,SpaceIce)))
         ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 14.dp)
             ) {
                 if (!hasNotificationPermission) {
                     Card(
@@ -678,21 +557,21 @@ fun ReminderApp(
                 }
 
                 if (isSearchActive) {
-                    SearchRemindersScreen(
-                        reminders = reminders,
-                        searchQuery = searchQuery,
-                        searchScopeTab = searchScopeTab,
-                        onSearchScopeTabChange = { searchScopeTab = it },
-                        onClearQuery = { searchQuery = "" },
-                        currentTimeMillis = currentTimeMillis,
-                        onEditReminderClick = { currentEditReminder = it },
-                        viewModel = viewModel
-                    )
+                    SpaceLibrary(reminders,notes,null,searchQuery,{}, {currentEditReminder=it},openNote,viewModel::toggleReminderCompletion)
                 } else {
                     when (selectedTab) {
-                        "Próximos" -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-
+                        "Agenda" -> {
+                            SpaceWeek(agendaDay,today){agendaDay=it}
+                            SpaceDay(reminders,agendaDay,currentTimeMillis,true,{currentEditReminder=it},viewModel::toggleReminderCompletion)
+                        }
+                        "Espacios" -> {
+                            val names by viewModel.spaceNames.collectAsStateWithLifecycle()
+                            val all by viewModel.spaceReminders.collectAsStateWithLifecycle()
+                            SpaceLibrary(all,notes,space,null,{space=it},{currentEditReminder=it},openNote,viewModel::toggleReminderCompletion,
+                                names + projects.map { it.category }, categoryProjects, assignments, projectId,
+                                { projectId=it }, { creatingProject=true })
+                        }
+                        "Hoy" -> {
                             val dayKey = DateFormatters.getDayStartMillis(currentTimeMillis)
                             val todayHoliday = remember(dayKey) {
                                 ColombiaHolidays.getHoliday(dayKey)
@@ -826,14 +705,7 @@ fun ReminderApp(
                                 }
                             }
 
-                            RemindersList(
-                                filteredReminders = filteredReminders,
-                                emptyStateMessage = "Presiona el micrófono para dictar un recordatorio o '+' para crearlo manualmente.",
-                                onAddReminderClick = { isVoiceFlowActive = true },
-                                onEditReminderClick = { currentEditReminder = it },
-                                viewModel = viewModel,
-                                isHistory = false
-                            )
+                            SpaceDay(reminders,today,currentTimeMillis,false,{currentEditReminder=it},viewModel::toggleReminderCompletion)
                         }
                         "Historial" -> {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -847,7 +719,7 @@ fun ReminderApp(
                                     text = "HISTORIAL DE ALERTAS RECIBIDAS",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF49454F),
+                                    color = SpaceSlate,
                                     letterSpacing = 1.sp,
                                     modifier = Modifier.padding(start = 2.dp)
                                 )
@@ -870,13 +742,6 @@ fun ReminderApp(
                                 onEditReminderClick = { currentEditReminder = it },
                                 viewModel = viewModel,
                                 isHistory = true
-                            )
-                        }
-                        "Notas" -> {
-                            NotesScreen(
-                                viewModel = noteViewModel,
-                                onAddNoteClick = { isAddingNote = true },
-                                onEditNoteClick = { currentEditNote = it }
                             )
                         }
                         "Ajustes" -> {
@@ -915,6 +780,7 @@ fun ReminderApp(
                 currentEditReminder = createdReminder
             },
             onOpenManualCreate = {
+                newType="REMINDER"
                 isVoiceFlowActive = false
                 startAddingWithVoice = false
                 isAddingReminder = true
@@ -948,9 +814,9 @@ fun NotificationPreviewWidget(reminders: List<Reminder>) {
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFEADDFF)
+            containerColor = SpaceIce
         ),
-        border = BorderStroke(1.dp, Color(0xFFD0BCFF)),
+        border = BorderStroke(1.dp, Color(0xFF88DFFF)),
         shape = RoundedCornerShape(24.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -966,14 +832,14 @@ fun NotificationPreviewWidget(reminders: List<Reminder>) {
                     text = "VISTA PREVIA DE NOTIFICACIÓN",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF21005D).copy(alpha = 0.7f),
+                    color = Color(0xFF153B85).copy(alpha = 0.7f),
                     letterSpacing = 1.5.sp
                 )
                 Text(
                     text = previewTimeText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFF21005D).copy(alpha = 0.7f)
+                    color = Color(0xFF153B85).copy(alpha = 0.7f)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -982,7 +848,7 @@ fun NotificationPreviewWidget(reminders: List<Reminder>) {
             ) {
                 Box(
                     modifier = Modifier
-                        .background(Color(0xFF6750A4), RoundedCornerShape(8.dp))
+                        .background(SpaceBlue, RoundedCornerShape(8.dp))
                         .padding(8.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -999,12 +865,12 @@ fun NotificationPreviewWidget(reminders: List<Reminder>) {
                         text = previewTitle,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = Color(0xFF21005D)
+                        color = Color(0xFF153B85)
                     )
                     Text(
                         text = previewMessage,
                         fontSize = 12.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
                 }
             }

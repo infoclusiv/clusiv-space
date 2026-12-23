@@ -155,8 +155,8 @@ fun SearchRemindersScreen(
                 onClick = { onSearchScopeTabChange("Todos") },
                 label = { Text("Todos ($totalCount)", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0xFFEADDFF),
-                    selectedLabelColor = Color(0xFF21005D)
+                    selectedContainerColor = SpaceIce,
+                    selectedLabelColor = Color(0xFF153B85)
                 ),
                 modifier = Modifier.testTag("chip_search_scope_todos")
             )
@@ -165,8 +165,8 @@ fun SearchRemindersScreen(
                 onClick = { onSearchScopeTabChange("Próximos") },
                 label = { Text("Próximos (${summary.upcomingCount})", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0xFFEADDFF),
-                    selectedLabelColor = Color(0xFF21005D)
+                    selectedContainerColor = SpaceIce,
+                    selectedLabelColor = Color(0xFF153B85)
                 ),
                 modifier = Modifier.testTag("chip_search_scope_proximos")
             )
@@ -175,8 +175,8 @@ fun SearchRemindersScreen(
                 onClick = { onSearchScopeTabChange("Historial") },
                 label = { Text("Historial (${summary.historyCount})", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Color(0xFFEADDFF),
-                    selectedLabelColor = Color(0xFF21005D)
+                    selectedContainerColor = SpaceIce,
+                    selectedLabelColor = Color(0xFF153B85)
                 ),
                 modifier = Modifier.testTag("chip_search_scope_historial")
             )
@@ -189,8 +189,8 @@ fun SearchRemindersScreen(
                     .fillMaxWidth()
                     .padding(bottom = 14.dp),
                 shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
-                border = BorderStroke(1.dp, Color(0xFFE8DEF8))
+                colors = CardDefaults.cardColors(containerColor = SpaceMist),
+                border = BorderStroke(1.dp, Color(0xFFC5F4EF))
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -200,7 +200,7 @@ fun SearchRemindersScreen(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = Color(0xFF6750A4),
+                        tint = SpaceBlue,
                         modifier = Modifier.size(24.dp)
                     )
                     Column {
@@ -208,12 +208,12 @@ fun SearchRemindersScreen(
                             text = "Búsqueda en título y descripción",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = Color(0xFF1D1B20)
+                            color = SpaceInk
                         )
                         Text(
                             text = "Escribe una palabra o varias palabras para buscar coincidencias.",
                             fontSize = 12.sp,
-                            color = Color(0xFF49454F)
+                            color = SpaceSlate
                         )
                     }
                 }
@@ -223,7 +223,7 @@ fun SearchRemindersScreen(
                 text = "TODOS LOS RECORDATORIOS (${matchingReminders.size})",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF49454F),
+                color = SpaceSlate,
                 letterSpacing = 1.sp,
                 modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
             )
@@ -239,13 +239,13 @@ fun SearchRemindersScreen(
                     text = "${matchingReminders.size} coincidencia${if (matchingReminders.size == 1) "" else "s"} para \"$searchQuery\"",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF6750A4)
+                    color = SpaceBlue
                 )
                 TextButton(
                     onClick = onClearQuery,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Text("Limpiar", fontSize = 12.sp, color = Color(0xFF6750A4))
+                    Text("Limpiar", fontSize = 12.sp, color = SpaceBlue)
                 }
             }
         }
@@ -265,13 +265,13 @@ fun SearchRemindersScreen(
                     Box(
                         modifier = Modifier
                             .size(68.dp)
-                            .background(Color(0xFF6750A4).copy(alpha = 0.08f), CircleShape),
+                            .background(SpaceBlue.copy(alpha = 0.08f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.SearchOff,
                             contentDescription = "Sin resultados",
-                            tint = Color(0xFF6750A4),
+                            tint = SpaceBlue,
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -280,7 +280,7 @@ fun SearchRemindersScreen(
                         text = "No se encontraron recordatorios",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color(0xFF1D1B20)
+                        color = SpaceInk
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -291,7 +291,7 @@ fun SearchRemindersScreen(
                         },
                         textAlign = TextAlign.Center,
                         fontSize = 13.sp,
-                        color = Color(0xFF49454F).copy(alpha = 0.8f)
+                        color = SpaceSlate.copy(alpha = 0.8f)
                     )
                     if (searchQuery.isNotBlank()) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -324,7 +324,6 @@ fun SearchRemindersScreen(
                     ReminderCard(
                         reminder = reminder,
                         onToggleCompletion = { viewModel.toggleReminderCompletion(reminder) },
-                        onDelete = { viewModel.deleteReminder(reminder) },
                         onEdit = { onEditReminderClick(reminder) }
                     )
                 }

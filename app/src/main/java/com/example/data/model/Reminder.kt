@@ -33,6 +33,62 @@ data class Reminder(
     val cloudId: String = ""
 )
 
+// Shared with desktop. Extra tokens fit the existing Room, backup and Firestore schema.
+// Weekly: 2,4,w2. Monthly: nth:3:6 (6th position means last). Once: after:7.
+// DAILY stores fixed intervals separately from lists of wall-clock times.
+// Optional local window, e.g. interval:60@08:00-23:00. Both ends are inclusive.
+private val intervalPattern = Regex("interval:([0-9]+)(?:@((?:[01][0-9]|2[0-3]):[0-5][0-9])-((?:[01][0-9]|2[0-3]):[0-5][0-9]))?")
+fun intervalMinutes(rule: String): Int? = intervalPattern.matchEntire(rule)?.groupValues?.get(1)
+    ?.toIntOrNull()?.takeIf { it in 1..1440 }
+
+fun intervalWindow(rule: String): Pair<String, String>? {
+    val parts = intervalPattern.matchEntire(rule)?.groupValues ?: return null
+    return if (parts[2].isEmpty()) null else parts[2] to parts[3]
+}
+
+private fun windowTimes(window: Pair<String,String>, step: Int): List<Pair<Int,Int>> {
+    fun minute(time: String) = time.take(2).toInt() * 60 + time.takeLast(2).toInt()
+    val start = minute(window.first)
+    val span = (minute(window.second) - start + 1440) % 1440
+    return (0..span step step).map { offset ->
+        val value = (start + offset) % 1440
+        value / 60 to value % 60
+    }
+}
+
+fun weekInterval(days: String) = days.substringAfter(",w", "").toIntOrNull()?.takeIf { it in 1..52 } ?: 1
+fun dayStride(rule: String) = Regex("d([0-9]+)").matchEntire(rule)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..365 } ?: 1
+fun monthStride(rule: String) = Regex("m([0-9]+)").matchEntire(rule.substringAfterLast(','))?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..12 } ?: 1
+
+fun monthlyPosition(days: String): Pair<Int, Int>? {
+    val match = Regex("nth:([1-6]):([1-7])").matchEntire(days.substringBefore(",m")) ?: return null
+    return match.groupValues[1].toInt() to match.groupValues[2].toInt()
+}
+val Reminder.afterDays: Int get() = if (recurrenceType == "ONCE")
+    recurrenceDaysOfWeek.substringAfter("after:", "").toIntOrNull()?.takeIf { it in 1..365 } ?: 0 else 0
+
+fun Reminder.completedAt(now: Long): Reminder {
+    if (afterDays == 0) return copy(isCompleted = true)
+    val due = Calendar.getInstance().apply { timeInMillis = dateTimeMillis }
+    val next = Calendar.getInstance().apply {
+        timeInMillis = now
+        add(Calendar.DATE, afterDays)
+        set(Calendar.HOUR_OF_DAY, due.get(Calendar.HOUR_OF_DAY))
+        set(Calendar.MINUTE, due.get(Calendar.MINUTE))
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        while (!includeOnHolidays && ColombiaHolidays.isHoliday(this)) add(Calendar.DATE, 1)
+    }
+    return copy(dateTimeMillis = next.timeInMillis, isCompleted = false)
+}
+
+private fun Calendar.localDay() = (timeInMillis + timeZone.getOffset(timeInMillis)) / 86400000L
+
+private fun Calendar.sundayIndex(): Long {
+    val localMillis = timeInMillis + timeZone.getOffset(timeInMillis)
+    return localMillis / 86400000L - (get(Calendar.DAY_OF_WEEK) - 1)
+}
+
 private fun parseHourMinutePairs(times: List<String>): List<Pair<Int, Int>> {
     return times.mapNotNull { timeStr ->
         val colonIdx = timeStr.indexOf(':')
@@ -52,7 +108,13 @@ fun calculateNextOccurrence(
     includeOnHolidays: Boolean = true,
     referenceTimeMillis: Long = System.currentTimeMillis()
 ): Long {
-    if (recurrenceType == "ONCE") return baseTimeMillis
+    if (recurrenceType == "ONCE") {
+        if (includeOnHolidays || !recurrenceDaysOfWeek.startsWith("after:")) return baseTimeMillis
+        return Calendar.getInstance().apply {
+            timeInMillis = baseTimeMillis
+            while (ColombiaHolidays.isHoliday(this)) add(Calendar.DATE, 1)
+        }.timeInMillis
+    }
 
     val now = referenceTimeMillis
     val baseCal = Calendar.getInstance().apply { timeInMillis = baseTimeMillis }
@@ -71,16 +133,27 @@ fun calculateNextOccurrence(
 
     when (recurrenceType) {
         "DAILY" -> {
-            val timePairs = parseHourMinutePairs(finalTimesList).ifEmpty { listOf(defaultTimePair) }
+            val window = intervalWindow(recurrenceDaysOfWeek)
+            val frequency = intervalMinutes(recurrenceDaysOfWeek)
+            if (window == null && frequency != null) {
+                val minutes = frequency
+                val step = minutes * 60_000L
+                var due = if (now < baseTimeMillis) baseTimeMillis
+                    else baseTimeMillis + ((now - baseTimeMillis) / step + 1) * step
+                while (!includeOnHolidays && ColombiaHolidays.isHoliday(due)) due += step
+                return due
+            }
+            val timePairs = if (window != null && frequency != null) windowTimes(window, frequency)
+                else parseHourMinutePairs(finalTimesList).ifEmpty { listOf(defaultTimePair) }
             val scanCal = Calendar.getInstance().apply { timeInMillis = maxOf(now, baseTimeMillis) }
             val candidateCal = Calendar.getInstance()
             var earliestCandidate = Long.MAX_VALUE
 
-            // Check up to 45 days in case of long holiday stretches
+            val stride = dayStride(recurrenceDaysOfWeek)
+            val remainder = (scanCal.localDay() - baseCal.localDay()) % stride
+            if (remainder != 0L) scanCal.add(Calendar.DATE, stride - remainder.toInt())
             for (offset in 0..45) {
-                if (offset > 0) {
-                    scanCal.add(Calendar.DAY_OF_YEAR, 1)
-                }
+                if (offset > 0) scanCal.add(Calendar.DATE, stride)
                 if (!includeOnHolidays && ColombiaHolidays.isHoliday(scanCal)) {
                     continue
                 }
@@ -90,8 +163,9 @@ fun calculateNextOccurrence(
                 for ((hr, mn) in timePairs) {
                     candidateCal.set(year, month, day, hr, mn, 0)
                     candidateCal.set(Calendar.MILLISECOND, 0)
+                    if (candidateCal.get(Calendar.HOUR_OF_DAY) != hr) continue
                     val candidateMillis = candidateCal.timeInMillis
-                    if (candidateMillis > now && candidateMillis < earliestCandidate) {
+                    if (candidateMillis >= baseTimeMillis && candidateMillis > now && candidateMillis < earliestCandidate) {
                         earliestCandidate = candidateMillis
                     }
                 }
@@ -99,7 +173,7 @@ fun calculateNextOccurrence(
                     return earliestCandidate
                 }
             }
-            return baseTimeMillis + 24 * 60 * 60 * 1000L
+            error("No eligible daily date available")
         }
         "WEEKLY" -> {
             val targetDays = if (recurrenceDaysOfWeek.isNotBlank()) {
@@ -155,11 +229,13 @@ fun calculateNextOccurrence(
             val candidateCal = Calendar.getInstance()
             var earliestCandidate = Long.MAX_VALUE
 
-            // Scan up to 60 days into the future
-            for (offset in 0..60) {
+            val interval = weekInterval(recurrenceDaysOfWeek)
+            val anchor = baseCal.sundayIndex()
+            for (offset in 0..(7 * interval * 12)) {
                 if (offset > 0) {
                     scanCal.add(Calendar.DAY_OF_YEAR, 1)
                 }
+                if ((scanCal.sundayIndex() - anchor) % (7 * interval) != 0L) continue
                 val currentDayOfWeek = scanCal.get(Calendar.DAY_OF_WEEK)
                 if (targetDays.contains(currentDayOfWeek)) {
                     if (!includeOnHolidays && ColombiaHolidays.isHoliday(scanCal)) {
@@ -185,30 +261,42 @@ fun calculateNextOccurrence(
             return baseTimeMillis + 7 * 24 * 60 * 60 * 1000L
         }
         "MONTHLY" -> {
-            val firstPair = parseHourMinutePairs(finalTimesList).firstOrNull() ?: defaultTimePair
-            val finalHr = firstPair.first
-            val finalMn = firstPair.second
-
+            val times = parseHourMinutePairs(finalTimesList).ifEmpty { listOf(defaultTimePair) }.sortedBy { it.first * 60 + it.second }
+            val stride = monthStride(recurrenceDaysOfWeek)
+            val anchor = baseCal.get(Calendar.YEAR) * 12 + baseCal.get(Calendar.MONTH)
             val targetDay = if (recurrenceDayOfMonth in 1..31) recurrenceDayOfMonth else baseCal.get(Calendar.DAY_OF_MONTH)
+            val position = monthlyPosition(recurrenceDaysOfWeek)
+            baseCal.timeInMillis = maxOf(now, baseTimeMillis)
             baseCal.set(Calendar.DAY_OF_MONTH, 1)
-            baseCal.set(Calendar.HOUR_OF_DAY, finalHr)
-            baseCal.set(Calendar.MINUTE, finalMn)
+            val elapsed = baseCal.get(Calendar.YEAR) * 12 + baseCal.get(Calendar.MONTH) - anchor
+            baseCal.add(Calendar.MONTH, (stride - elapsed % stride) % stride)
+            baseCal.set(Calendar.HOUR_OF_DAY, 12)
+            baseCal.set(Calendar.MINUTE, 0)
             baseCal.set(Calendar.SECOND, 0)
             baseCal.set(Calendar.MILLISECOND, 0)
-            baseCal.set(Calendar.DAY_OF_MONTH, targetDay.coerceAtMost(baseCal.getActualMaximum(Calendar.DAY_OF_MONTH)))
-
-            var attempts = 0
-            while ((baseCal.timeInMillis <= now || (!includeOnHolidays && ColombiaHolidays.isHoliday(baseCal))) && attempts < 48) {
-                baseCal.add(Calendar.MONTH, 1)
+            repeat(120) {
+                val last = baseCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val day = if (position == null) minOf(targetDay, last) else {
+                    val (ordinal, weekday) = position
+                    val first = 1 + (weekday - baseCal.get(Calendar.DAY_OF_WEEK) + 7) % 7
+                    if (ordinal == 6) first + (last - first) / 7 * 7 else first + (ordinal - 1) * 7
+                }
+                if (day <= last) {
+                    baseCal.set(Calendar.DAY_OF_MONTH, day)
+                    if (includeOnHolidays || !ColombiaHolidays.isHoliday(baseCal)) {
+                        for ((hour, minute) in times) {
+                            val candidate = baseCal.clone() as Calendar
+                            candidate.set(Calendar.HOUR_OF_DAY, hour)
+                            candidate.set(Calendar.MINUTE, minute)
+                            if (candidate.get(Calendar.HOUR_OF_DAY) == hour && candidate.timeInMillis >= baseTimeMillis &&
+                                candidate.timeInMillis > now) return candidate.timeInMillis
+                        }
+                    }
+                }
                 baseCal.set(Calendar.DAY_OF_MONTH, 1)
-                baseCal.set(Calendar.HOUR_OF_DAY, finalHr)
-                baseCal.set(Calendar.MINUTE, finalMn)
-                baseCal.set(Calendar.SECOND, 0)
-                baseCal.set(Calendar.MILLISECOND, 0)
-                baseCal.set(Calendar.DAY_OF_MONTH, targetDay.coerceAtMost(baseCal.getActualMaximum(Calendar.DAY_OF_MONTH)))
-                attempts++
+                baseCal.add(Calendar.MONTH, stride)
             }
-            return baseCal.timeInMillis
+            error("No monthly date available")
         }
         else -> return baseTimeMillis
     }

@@ -48,7 +48,7 @@ fun ColombiaHolidaysDialog(
                 .fillMaxHeight(0.85f)
                 .testTag("colombia_holidays_dialog"),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF7FF)),
+            colors = CardDefaults.cardColors(containerColor = SpaceCanvas),
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
         ) {
             Column(
@@ -72,12 +72,12 @@ fun ColombiaHolidaysDialog(
                                 text = "Días Festivos en Colombia",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp,
-                                color = Color(0xFF1D1B20)
+                                color = SpaceInk
                             )
                             Text(
                                 text = "Ley 51 de 1983 (Ley Emiliani)",
                                 fontSize = 11.5.sp,
-                                color = Color(0xFF49454F)
+                                color = SpaceSlate
                             )
                         }
                     }
@@ -89,7 +89,7 @@ fun ColombiaHolidaysDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cerrar",
-                            tint = Color(0xFF49454F)
+                            tint = SpaceSlate
                         )
                     }
                 }
@@ -99,7 +99,7 @@ fun ColombiaHolidaysDialog(
                 // Year selector
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFF3EDF7),
+                    color = SpaceMist,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -116,7 +116,7 @@ fun ColombiaHolidaysDialog(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Año anterior",
-                                tint = Color(0xFF6750A4),
+                                tint = SpaceBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -125,7 +125,7 @@ fun ColombiaHolidaysDialog(
                             text = "Año $displayYear  •  ${holidays.size} Festivos",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1D1B20)
+                            color = SpaceInk
                         )
 
                         IconButton(
@@ -135,7 +135,7 @@ fun ColombiaHolidaysDialog(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "Año siguiente",
-                                tint = Color(0xFF6750A4),
+                                tint = SpaceBlue,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -170,7 +170,7 @@ fun ColombiaHolidaysDialog(
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF6750A4),
+                        containerColor = SpaceBlue,
                         contentColor = Color.White
                     )
                 ) {
@@ -216,7 +216,7 @@ private fun HolidayItemRow(holiday: ColombianHoliday, todayStartMillis: Long) {
             // Day badge
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (isToday) Color(0xFFFFE082) else Color(0xFFEDE7F6),
+                color = if (isToday) Color(0xFFFFE082) else Color(0xFFE0EBFF),
                 modifier = Modifier.size(46.dp)
             ) {
                 Column(
@@ -228,13 +228,13 @@ private fun HolidayItemRow(holiday: ColombianHoliday, todayStartMillis: Long) {
                         text = "${holiday.dayOfMonth}",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = if (isToday) Color(0xFFE65100) else Color(0xFF6750A4)
+                        color = if (isToday) Color(0xFFE65100) else SpaceBlue
                     )
                     Text(
                         text = monthName.take(3).uppercase(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
-                        color = if (isToday) Color(0xFFE65100) else Color(0xFF6750A4)
+                        color = if (isToday) Color(0xFFE65100) else SpaceBlue
                     )
                 }
             }
@@ -251,7 +251,7 @@ private fun HolidayItemRow(holiday: ColombianHoliday, todayStartMillis: Long) {
                         text = holiday.name,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = Color(0xFF1D1B20)
+                        color = SpaceInk
                     )
                     if (isToday) {
                         Surface(
@@ -278,17 +278,17 @@ private fun HolidayItemRow(holiday: ColombianHoliday, todayStartMillis: Long) {
                     Text(
                         text = "$dayName, ${holiday.dayOfMonth} de $monthName",
                         fontSize = 12.sp,
-                        color = Color(0xFF49454F)
+                        color = SpaceSlate
                     )
                     Text(
                         text = "•",
                         fontSize = 12.sp,
-                        color = Color(0xFFCAC4D0)
+                        color = Color(0xFFC6D5EC)
                     )
                     Text(
                         text = categoryTag,
                         fontSize = 10.5.sp,
-                        color = Color(0xFF6750A4),
+                        color = SpaceBlue,
                         fontWeight = FontWeight.Medium
                     )
                 }

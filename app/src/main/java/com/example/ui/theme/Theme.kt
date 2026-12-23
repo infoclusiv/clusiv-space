@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.os.Build
+import com.example.ui.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -13,30 +14,38 @@ import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme =
   darkColorScheme(
-    primary = Color(0xFFD0BCFF),
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF4F378B),
-    onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = Color(0xFFCCC2DC),
-    background = Color(0xFF141218),
-    onBackground = Color(0xFFE6E1E5),
-    surface = Color(0xFF211F26),
-    onSurface = Color(0xFFE6E1E5),
-    outline = Color(0xFF938F99)
+    primary = Color(0xFF88DFFF),
+    onPrimary = Color(0xFF002F56),
+    primaryContainer = Color(0xFF2548AC),
+    onPrimaryContainer = Color(0xFFDCEAFF),
+    secondary = Color(0xFF63E6D0),
+    background = Color(0xFF091326),
+    onBackground = Color(0xFFE6F2FF),
+    surface = Color(0xFF10203B),
+    onSurface = Color(0xFFE6F2FF),
+    outline = Color(0xFF8DA8C8)
   )
 
 private val LightColorScheme =
   lightColorScheme(
-    primary = Color(0xFF6750A4),
+    primary = SpaceBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEADDFF),
-    onPrimaryContainer = Color(0xFF21005D),
-    secondary = Color(0xFF625B71),
-    background = Color(0xFFFEF7FF),
-    onBackground = Color(0xFF1D1B20),
-    surface = Color(0xFFF3EDF7),
-    onSurface = Color(0xFF1D1B20),
-    outline = Color(0xFFCAC4D0)
+    primaryContainer = SpaceIce,
+    onPrimaryContainer = Color(0xFF153B85),
+    secondary = Color(0xFF006B9B),
+    secondaryContainer = Color(0xFFCCF5FF),
+    onSecondaryContainer = SpaceInk,
+    tertiary = Color(0xFF493CE1),
+    surfaceContainer = SpaceMist,
+    surfaceContainerHigh = SpaceIce,
+    surfaceContainerLow = SpaceCanvas,
+    surfaceVariant = SpaceIce,
+    onSurfaceVariant = SpaceSlate,
+    background = SpaceCanvas,
+    onBackground = SpaceInk,
+    surface = SpaceCanvas,
+    onSurface = SpaceInk,
+    outline = Color(0xFFC6D5EC)
   )
 
 @Composable

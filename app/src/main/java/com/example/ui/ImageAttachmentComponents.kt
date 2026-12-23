@@ -141,13 +141,13 @@ fun ImageAttachmentPickerSection(
                 text = "Imágenes adjuntas${if (imagePaths.isNotEmpty()) " (${imagePaths.size})" else ""}:",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+                color = SpaceInk.copy(alpha = 0.6f)
             )
             if (isProcessingImages) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = Color(0xFF6750A4)
+                    color = SpaceBlue
                 )
             }
         }
@@ -167,10 +167,10 @@ fun ImageAttachmentPickerSection(
                     .heightIn(min = 48.dp)
                     .testTag("attach_gallery_button"),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFFD0BCFF)),
+                border = BorderStroke(1.dp, Color(0xFF88DFFF)),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFFF3EDF7),
-                    contentColor = Color(0xFF21005D)
+                    containerColor = SpaceMist,
+                    contentColor = Color(0xFF153B85)
                 ),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             ) {
@@ -204,10 +204,10 @@ fun ImageAttachmentPickerSection(
                     .heightIn(min = 48.dp)
                     .testTag("attach_camera_button"),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFFD0BCFF)),
+                border = BorderStroke(1.dp, Color(0xFF88DFFF)),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFFEADDFF),
-                    contentColor = Color(0xFF21005D)
+                    containerColor = SpaceIce,
+                    contentColor = Color(0xFF153B85)
                 ),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
             ) {
@@ -247,7 +247,7 @@ fun ImageAttachmentPickerSection(
                         modifier = Modifier
                             .size(88.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFEDE7F6))
+                            .background(Color(0xFFE0EBFF))
                             .clickable { previewImagePath = path }
                     ) {
                         AsyncImage(
@@ -338,8 +338,8 @@ fun ImageThumbnailsStrip(
             }
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Color(0xFFD0BCFF)),
-                color = Color(0xFFEDE7F6),
+                border = BorderStroke(1.dp, Color(0xFF88DFFF)),
+                color = Color(0xFFE0EBFF),
                 modifier = Modifier
                     .size(thumbnailSize.dp)
                     .clip(RoundedCornerShape(10.dp))

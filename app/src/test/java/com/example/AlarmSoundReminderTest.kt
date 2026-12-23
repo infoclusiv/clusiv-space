@@ -142,6 +142,7 @@ class AlarmSoundReminderTest {
                 AddEditReminderScreen(
                     reminder = null,
                     onDismiss = {},
+                    onDelete = {},
                     onSave = { _, _, _, _, _, _, _, _, _, _, _, playAlarmSound ->
                         savedAlarmSound = playAlarmSound
                     }
@@ -178,6 +179,7 @@ class AlarmSoundReminderTest {
                 AddEditReminderScreen(
                     reminder = existing,
                     onDismiss = {},
+                    onDelete = {},
                     onSave = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }

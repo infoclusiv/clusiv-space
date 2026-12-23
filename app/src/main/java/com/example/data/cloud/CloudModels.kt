@@ -37,6 +37,7 @@ data class CloudSnapshotBatch<T>(
 @Keep
 @IgnoreExtraProperties
 data class CloudReminder(
+    val projectId: String = "",
     @DocumentId val id: String = "",
     val userId: String = "",
     val title: String = "",

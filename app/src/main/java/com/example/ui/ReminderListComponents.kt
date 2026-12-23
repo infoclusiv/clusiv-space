@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Reminder
+import com.example.data.model.afterDays
 import com.example.util.DateFormatters
 import java.util.Calendar
 import java.util.Locale
@@ -216,8 +217,23 @@ fun groupRemindersByDay(
 }
 
 fun formatRecurrenceDescriptor(reminder: Reminder): String {
+    val weeks = com.example.data.model.weekInterval(reminder.recurrenceDaysOfWeek)
+    val daysStep = com.example.data.model.dayStride(reminder.recurrenceDaysOfWeek)
+    val monthsStep = com.example.data.model.monthStride(reminder.recurrenceDaysOfWeek)
+    val monthly = when (monthsStep) { 1 -> "Mensual"; 12 -> "Anual"; else -> "Cada $monthsStep meses" }
+    val weekly = if (weeks == 1) "Semanal" else "Cada $weeks semanas"
+    if (reminder.afterDays > 0) return if (reminder.afterDays == 1) "1 día después de completar" else "${reminder.afterDays} días después de completar"
     return when (reminder.recurrenceType) {
         "DAILY" -> {
+            com.example.data.model.intervalMinutes(reminder.recurrenceDaysOfWeek)?.let {
+                return when {
+                    it == 60 -> "Cada hora"
+                    it % 60 == 0 -> "Cada ${it / 60} horas"
+                    it == 1 -> "Cada minuto"
+                    else -> "Cada $it minutos"
+                } + (com.example.data.model.intervalWindow(reminder.recurrenceDaysOfWeek)?.let { (start,end) -> " · $start–$end" } ?: "")
+            }
+            if (daysStep > 1) return "Cada $daysStep días · ${reminder.recurrenceTimes}"
             if (reminder.recurrenceTimes.isNotBlank() && reminder.recurrenceTimes.contains(",")) {
                 "Diario (${reminder.recurrenceTimes})"
             } else {
@@ -248,9 +264,9 @@ fun formatRecurrenceDescriptor(reminder: Reminder): String {
                         val daysAbbrev = sortedDays.mapNotNull { DAYS_ABBR_MAP[it] }.joinToString(",")
                         "$daysAbbrev: $timeStr"
                     }
-                    "Semanal (${groupStrings.joinToString("; ")})"
+                    "$weekly (${groupStrings.joinToString("; ")})"
                 } else {
-                    "Semanal"
+                    weekly
                 }
             } else {
                 val daysList = reminder.recurrenceDaysOfWeek.split(",")
@@ -262,10 +278,12 @@ fun formatRecurrenceDescriptor(reminder: Reminder): String {
                     else if (daysStr.isNotEmpty()) ": ${reminder.recurrenceTimes}"
                     else " (${reminder.recurrenceTimes})"
                 } else ""
-                if (daysStr.isNotEmpty()) "Semanal ($daysStr$timeText)" else "Semanal$timeText"
+                if (daysStr.isNotEmpty()) "$weekly ($daysStr$timeText)" else "$weekly$timeText"
             }
         }
-        "MONTHLY" -> "Mensual (Día ${reminder.recurrenceDayOfMonth})"
+        "MONTHLY" -> com.example.data.model.monthlyPosition(reminder.recurrenceDaysOfWeek)?.let { (n, d) ->
+            "$monthly · ${ORDINALS[n - 1]} ${WEEKDAY_NAMES[d - 1]}"
+        } ?: "$monthly (Día ${reminder.recurrenceDayOfMonth})"
         else -> ""
     }
 }
@@ -274,10 +292,8 @@ fun formatRecurrenceDescriptor(reminder: Reminder): String {
 fun ReminderItemRow(
     reminder: Reminder,
     onToggleCompletion: () -> Unit,
-    onDelete: () -> Unit,
     onEdit: () -> Unit
 ) {
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     val formattedHourText = remember(reminder.dateTimeMillis) {
         DateFormatters.formatTime(reminder.dateTimeMillis)
@@ -303,7 +319,7 @@ fun ReminderItemRow(
             text = formattedHourText,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = if (reminder.isCompleted) Color(0xFF1D1B20).copy(alpha = 0.4f) else Color(0xFF1D1B20),
+            color = if (reminder.isCompleted) SpaceInk.copy(alpha = 0.4f) else SpaceInk,
             textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
             modifier = Modifier.width(52.dp)
         )
@@ -314,7 +330,7 @@ fun ReminderItemRow(
             modifier = Modifier
                 .width(1.5.dp)
                 .height(32.dp)
-                .background(Color(0xFFCAC4D0).copy(alpha = 0.7f))
+                .background(Color(0xFFC6D5EC).copy(alpha = 0.7f))
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -326,7 +342,7 @@ fun ReminderItemRow(
                 text = reminder.title,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
-                color = if (reminder.isCompleted) Color(0xFF1D1B20).copy(alpha = 0.45f) else Color(0xFF1D1B20),
+                color = if (reminder.isCompleted) SpaceInk.copy(alpha = 0.45f) else SpaceInk,
                 textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else TextDecoration.None
             )
 
@@ -335,7 +351,7 @@ fun ReminderItemRow(
                 Text(
                     text = reminder.description,
                     fontSize = 12.sp,
-                    color = Color(0xFF49454F).copy(alpha = 0.8f),
+                    color = SpaceSlate.copy(alpha = 0.8f),
                     maxLines = 1
                 )
             }
@@ -349,7 +365,7 @@ fun ReminderItemRow(
                     if (recurrenceDescriptor.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFFEDE7F6)
+                            color = Color(0xFFE0EBFF)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -375,7 +391,7 @@ fun ReminderItemRow(
                     if (reminder.playAlarmSound) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFFE8DEF8),
+                            color = Color(0xFFC5F4EF),
                             modifier = Modifier.testTag("alarm_badge_${reminder.id}")
                         ) {
                             Row(
@@ -386,14 +402,14 @@ fun ReminderItemRow(
                                 Icon(
                                     imageVector = Icons.Default.AlarmOn,
                                     contentDescription = "Con sonido de alarma",
-                                    tint = Color(0xFF21005D),
+                                    tint = Color(0xFF153B85),
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Alarma",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF21005D)
+                                    color = Color(0xFF153B85)
                                 )
                             }
                         }
@@ -425,21 +441,7 @@ fun ReminderItemRow(
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "Editar",
-                    tint = Color(0xFF6750A4),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            IconButton(
-                onClick = { showDeleteConfirmation = true },
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("delete_reminder_${reminder.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Eliminar",
-                    tint = Color(0xFFE53935),
+                    tint = SpaceBlue,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -460,48 +462,6 @@ fun ReminderItemRow(
         }
     }
 
-    if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = {
-                Text(
-                    text = "¿Eliminar recordatorio?",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color(0xFF1D1B20)
-                )
-            },
-            text = {
-                Text(
-                    text = "Esta acción no se puede deshacer. ¿Estás seguro de que quieres eliminar el recordatorio \"${reminder.title}\"?",
-                    fontSize = 14.sp,
-                    color = Color(0xFF49454F)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmation = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE53935),
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Eliminar", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }) {
-                    Text("Cancelar", color = Color(0xFF6750A4), fontWeight = FontWeight.SemiBold)
-                }
-            },
-            containerColor = Color(0xFFFEF7FF),
-            shape = RoundedCornerShape(20.dp)
-        )
-    }
 }
 
 @Composable
@@ -518,11 +478,11 @@ fun YearDivider(year: Int) {
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(Color(0xFFCAC4D0).copy(alpha = 0.5f))
+                .background(Color(0xFFC6D5EC).copy(alpha = 0.5f))
         )
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF6750A4),
+            color = SpaceBlue,
             modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             Row(
@@ -549,7 +509,7 @@ fun YearDivider(year: Int) {
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(Color(0xFFCAC4D0).copy(alpha = 0.5f))
+                .background(Color(0xFFC6D5EC).copy(alpha = 0.5f))
         )
     }
 }
@@ -558,7 +518,6 @@ fun YearDivider(year: Int) {
 fun DayGroupCard(
     dayGroup: DayReminderGroup,
     onToggleCompletion: (Reminder) -> Unit,
-    onDelete: (Reminder) -> Unit,
     onEdit: (Reminder) -> Unit
 ) {
     Card(
@@ -574,7 +533,7 @@ fun DayGroupCard(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Surface(
-                color = Color(0xFFF3EDF7),
+                color = SpaceMist,
                 shape = RoundedCornerShape(
                     topStart = 22.dp,
                     topEnd = 22.dp
@@ -592,7 +551,7 @@ fun DayGroupCard(
                     Icon(
                         imageVector = Icons.Default.CalendarToday,
                         contentDescription = null,
-                        tint = Color(0xFF6750A4),
+                        tint = SpaceBlue,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -600,18 +559,18 @@ fun DayGroupCard(
                         text = dayGroup.title,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1D1B20)
+                        color = SpaceInk
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFE8DEF8)
+                        color = Color(0xFFC5F4EF)
                     ) {
                         Text(
                             text = "${dayGroup.reminders.size} ${if (dayGroup.reminders.size == 1) "recordatorio" else "recordatorios"}",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
@@ -629,7 +588,6 @@ fun DayGroupCard(
                         ReminderItemRow(
                             reminder = reminder,
                             onToggleCompletion = { onToggleCompletion(reminder) },
-                            onDelete = { onDelete(reminder) },
                             onEdit = { onEdit(reminder) }
                         )
                     }
@@ -663,7 +621,7 @@ fun RemindersList(
                     modifier = Modifier
                         .size(64.dp)
                         .background(
-                            Color(0xFF6750A4).copy(alpha = 0.08f),
+                            SpaceBlue.copy(alpha = 0.08f),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -671,7 +629,7 @@ fun RemindersList(
                     Icon(
                         imageVector = Icons.Default.NotificationAdd,
                         contentDescription = "Agregar",
-                        tint = Color(0xFF6750A4),
+                        tint = SpaceBlue,
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -680,14 +638,14 @@ fun RemindersList(
                     text = "Sin recordatorios",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = Color(0xFF1D1B20)
+                    color = SpaceInk
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = emptyStateMessage,
                     textAlign = TextAlign.Center,
                     fontSize = 13.sp,
-                    color = Color(0xFF49454F).copy(alpha = 0.7f)
+                    color = SpaceSlate.copy(alpha = 0.7f)
                 )
             }
         }
@@ -725,7 +683,6 @@ fun RemindersList(
                     DayGroupCard(
                         dayGroup = dayGroup,
                         onToggleCompletion = { reminder -> viewModel.toggleReminderCompletion(reminder) },
-                        onDelete = { reminder -> viewModel.deleteReminder(reminder) },
                         onEdit = { reminder -> onEditReminderClick(reminder) }
                     )
                 }
@@ -738,10 +695,8 @@ fun RemindersList(
 fun ReminderCard(
     reminder: Reminder,
     onToggleCompletion: () -> Unit,
-    onDelete: () -> Unit,
     onEdit: () -> Unit
 ) {
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
 
     val recurrenceDescriptor = remember(
         reminder.recurrenceType,
@@ -749,54 +704,7 @@ fun ReminderCard(
         reminder.recurrenceDayOfMonth,
         reminder.recurrenceTimes
     ) {
-        when (reminder.recurrenceType) {
-            "DAILY" -> {
-                if (reminder.recurrenceTimes.isNotBlank() && reminder.recurrenceTimes.contains(",")) {
-                    "Diario (${reminder.recurrenceTimes})"
-                } else {
-                    "Diario"
-                }
-            }
-            "WEEKLY" -> {
-                val parts = reminder.recurrenceTimes.split(",").map { it.trim() }
-                val hasDaySpecific = parts.any { it.contains("-") }
-
-                if (hasDaySpecific) {
-                    val timeToDays = LinkedHashMap<String, MutableList<Int>>()
-                    for (part in parts) {
-                        if (part.contains("-")) {
-                            val subParts = part.split("-")
-                            if (subParts.size == 2) {
-                                val dayNum = subParts[0].toIntOrNull()
-                                val timeStr = subParts[1]
-                                if (dayNum != null && timeStr.contains(":")) {
-                                    timeToDays.getOrPut(timeStr) { mutableListOf() }.add(dayNum)
-                                }
-                            }
-                        }
-                    }
-                    if (timeToDays.isNotEmpty()) {
-                        val groupStrings = timeToDays.map { (timeStr, days) ->
-                            val sortedDays = days.sortedWith(WEEKLY_DAY_SORT_COMPARATOR)
-                            val daysAbbrev = sortedDays.mapNotNull { DAYS_ABBR_MAP[it] }.joinToString(",")
-                            "$daysAbbrev: $timeStr"
-                        }
-                        "Semanal (${groupStrings.joinToString("; ")})"
-                    } else {
-                        "Semanal"
-                    }
-                } else {
-                    val daysList = reminder.recurrenceDaysOfWeek.split(",")
-                        .mapNotNull { it.trim().toIntOrNull() }
-                        .mapNotNull { DAYS_ABBR_MAP[it] }
-                    val daysStr = if (daysList.isNotEmpty()) daysList.joinToString(",") else ""
-                    val timesStr = if (reminder.recurrenceTimes.isNotBlank() && reminder.recurrenceTimes.contains(",")) " [${reminder.recurrenceTimes}]" else ""
-                    if (daysStr.isNotEmpty()) "Semanal ($daysStr)$timesStr" else "Semanal$timesStr"
-                }
-            }
-            "MONTHLY" -> "Mensual (Día ${reminder.recurrenceDayOfMonth})"
-            else -> ""
-        }
+        formatRecurrenceDescriptor(reminder)
     }
 
     val relativeDayLabel = remember(reminder.dateTimeMillis) {
@@ -814,7 +722,7 @@ fun ReminderCard(
             .testTag("reminder_card_${reminder.id}"),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFF3EDF7)
+            containerColor = SpaceMist
         )
     ) {
         Row(
@@ -831,7 +739,7 @@ fun ReminderCard(
                     text = relativeDayLabel,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF6750A4),
+                    color = SpaceBlue,
                     letterSpacing = 0.8.sp,
                     textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                 )
@@ -839,7 +747,7 @@ fun ReminderCard(
                     text = formattedHourText,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1D1B20),
+                    color = SpaceInk,
                     textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                 )
             }
@@ -850,7 +758,7 @@ fun ReminderCard(
                 modifier = Modifier
                     .width(1.dp)
                     .height(34.dp)
-                    .background(Color(0xFFCAC4D0))
+                    .background(Color(0xFFC6D5EC))
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -862,7 +770,7 @@ fun ReminderCard(
                     text = reminder.title,
                     fontWeight = FontWeight.Medium,
                     fontSize = 15.sp,
-                    color = if (reminder.isCompleted) Color(0xFF1D1B20).copy(alpha = 0.5f) else Color(0xFF1D1B20),
+                    color = if (reminder.isCompleted) SpaceInk.copy(alpha = 0.5f) else SpaceInk,
                     textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else TextDecoration.None
                 )
                 if (reminder.description.isNotBlank()) {
@@ -870,7 +778,7 @@ fun ReminderCard(
                     Text(
                         text = reminder.description,
                         fontSize = 12.sp,
-                        color = Color(0xFF49454F).copy(alpha = 0.8f),
+                        color = SpaceSlate.copy(alpha = 0.8f),
                         maxLines = 1
                     )
                 }
@@ -882,7 +790,7 @@ fun ReminderCard(
                     if (recurrenceDescriptor.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFEADDFF), RoundedCornerShape(4.dp))
+                                .background(SpaceIce, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Row(
@@ -892,14 +800,14 @@ fun ReminderCard(
                                 Icon(
                                     imageVector = Icons.Default.Repeat,
                                     contentDescription = "Recurrente",
-                                    tint = Color(0xFF21005D),
+                                    tint = Color(0xFF153B85),
                                     modifier = Modifier.size(10.dp)
                                 )
                                 Text(
                                     text = recurrenceDescriptor,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF21005D)
+                                    color = Color(0xFF153B85)
                                 )
                             }
                         }
@@ -908,7 +816,7 @@ fun ReminderCard(
                     Box(
                         modifier = Modifier
                             .background(
-                                if (reminder.includeOnHolidays) Color(0xFFEDE7F6) else Color(0xFFFFF3E0),
+                                if (reminder.includeOnHolidays) Color(0xFFE0EBFF) else Color(0xFFFFF3E0),
                                 RoundedCornerShape(4.dp)
                             )
                             .padding(horizontal = 4.dp, vertical = 1.dp)
@@ -924,7 +832,7 @@ fun ReminderCard(
                     if (reminder.playAlarmSound) {
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFE8DEF8), RoundedCornerShape(4.dp))
+                                .background(Color(0xFFC5F4EF), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Row(
@@ -934,14 +842,14 @@ fun ReminderCard(
                                 Icon(
                                     imageVector = Icons.Default.AlarmOn,
                                     contentDescription = "Con sonido de alarma",
-                                    tint = Color(0xFF21005D),
+                                    tint = Color(0xFF153B85),
                                     modifier = Modifier.size(10.dp)
                                 )
                                 Text(
                                     text = "Alarma",
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF21005D)
+                                    color = Color(0xFF153B85)
                                 )
                             }
                         }
@@ -970,22 +878,11 @@ fun ReminderCard(
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Editar",
-                        tint = Color(0xFF6750A4).copy(alpha = 0.8f),
+                        tint = SpaceBlue.copy(alpha = 0.8f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                IconButton(
-                    onClick = { showDeleteConfirmation = true },
-                    modifier = Modifier.size(34.dp).testTag("delete_reminder_${reminder.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Eliminar",
-                        tint = Color.Red.copy(alpha = 0.6f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
 
                 IconButton(
                     onClick = onToggleCompletion,
@@ -994,7 +891,7 @@ fun ReminderCard(
                     Icon(
                         imageVector = if (reminder.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                         contentDescription = "Completar",
-                        tint = if (reminder.isCompleted) Color(0xFF4CAF50) else Color(0xFF1D1B20).copy(alpha = 0.3f),
+                        tint = if (reminder.isCompleted) Color(0xFF4CAF50) else SpaceInk.copy(alpha = 0.3f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1002,50 +899,6 @@ fun ReminderCard(
         }
     }
 
-    if (showDeleteConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmation = false },
-            title = {
-                Text(
-                    text = "¿Eliminar recordatorio?",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color(0xFF1D1B20)
-                )
-            },
-            text = {
-                Text(
-                    text = "Esta acción no se puede deshacer. ¿Estás seguro de que quieres eliminar el recordatorio \"${reminder.title}\"?",
-                    fontSize = 14.sp,
-                    color = Color(0xFF49454F)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteConfirmation = false
-                        onDelete()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Red,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("Eliminar", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteConfirmation = false }
-                ) {
-                    Text("Cancelar", color = Color(0xFF6750A4), fontWeight = FontWeight.SemiBold)
-                }
-            },
-            containerColor = Color(0xFFFEF7FF),
-            shape = RoundedCornerShape(20.dp)
-        )
-    }
 }
 
 data class CategoryStyle(
@@ -1059,6 +912,6 @@ fun getCategoryDetails(category: String): CategoryStyle {
         "Salud" -> CategoryStyle(Icons.Default.Healing, Color(0xFF388E3C))
         "Compras" -> CategoryStyle(Icons.Default.ShoppingCart, Color(0xFFF57C00))
         "Modo Alerta" -> CategoryStyle(Icons.Default.Warning, Color(0xFFD32F2F))
-        else -> CategoryStyle(Icons.Default.Notifications, Color(0xFF6750A4))
+        else -> CategoryStyle(Icons.Default.Notifications, SpaceBlue)
     }
 }

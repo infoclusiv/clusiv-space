@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.theme.MyApplicationTheme
+
 import android.Manifest
 import android.app.Activity
 import android.app.DatePickerDialog
@@ -39,6 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.Reminder
+import com.example.data.model.afterDays
+import com.example.data.model.monthlyPosition
+import com.example.data.model.weekInterval
 import com.example.util.ColombiaHolidays
 import com.example.util.DateFormatters
 import com.example.util.ImageAttachmentHelper
@@ -50,9 +55,12 @@ import java.util.Locale
 
 private val RECURRENCE_OPTIONS = listOf(
     "ONCE" to "Una vez",
+    "INTERVAL" to "Cada intervalo",
     "DAILY" to "Diario",
     "WEEKLY" to "Semanal",
-    "MONTHLY" to "Mensual"
+    "MONTHLY" to "Mensual",
+    "YEARLY" to "Anual",
+    "AFTER" to "Periódico"
 )
 
 private val ALL_DAYS_SET = setOf(2, 3, 4, 5, 6, 7, 1)
@@ -90,8 +98,12 @@ private val WEEKLY_DAY_COMPARATOR = compareBy<Int> { if (it == 1) 7 else it - 1 
 @Composable
 fun AddEditReminderScreen(
     reminder: Reminder?,
+    defaultCategory: String = "General",
+    defaultType: String = "REMINDER",
+    defaultDay: Long? = null,
     startWithVoice: Boolean = false,
     onDismiss: () -> Unit,
+    onDelete: (Reminder) -> Unit,
     onSave: (
         title: String,
         desc: String,
@@ -106,7 +118,8 @@ fun AddEditReminderScreen(
         imageUris: String,
         playAlarmSound: Boolean
     ) -> Unit
-) {
+) = MyApplicationTheme(darkTheme = false) {
+    // The editor uses fixed light surfaces, including when Android switches to night mode.
     val voiceViewModel: VoiceReminderViewModel = viewModel()
     val aiUiState by voiceViewModel.aiUiState.collectAsStateWithLifecycle()
     val handleDismiss: () -> Unit = remember(onDismiss, voiceViewModel) {
@@ -120,7 +133,7 @@ fun AddEditReminderScreen(
 
     var title by remember { mutableStateOf(reminder?.title ?: "") }
     var description by remember { mutableStateOf(reminder?.description ?: "") }
-    val selectedCategory = remember(reminder) { reminder?.category ?: "General" }
+    val selectedCategory = remember(reminder) { reminder?.category ?: defaultCategory }
     var encodedImages by rememberSaveable(reminder?.id) {
         mutableStateOf(reminder?.imageUris ?: "")
     }
@@ -133,7 +146,7 @@ fun AddEditReminderScreen(
             if (reminder != null) {
                 timeInMillis = reminder.dateTimeMillis
             } else {
-                add(Calendar.MINUTE, 10)
+                if (defaultDay!=null) {timeInMillis=defaultDay; set(Calendar.HOUR_OF_DAY,9)} else add(Calendar.MINUTE, 10)
             }
         }
     }
@@ -147,7 +160,7 @@ fun AddEditReminderScreen(
     var recurrenceTimesList by remember {
         mutableStateOf(
             if (reminder != null && reminder.recurrenceTimes.isNotBlank()) {
-                reminder.recurrenceTimes.split(",").map { it.trim() }.filter { it.contains(":") }
+                reminder.recurrenceTimes.split(",").map { it.trim().substringAfterLast("-") }.filter { it.contains(":") }.distinct().sorted()
             } else {
                 listOf(
                     String.format(
@@ -161,8 +174,28 @@ fun AddEditReminderScreen(
         )
     }
 
-    var selectedRecurrenceType by remember { mutableStateOf(reminder?.recurrenceType ?: "ONCE") }
-    var selectedType by remember { mutableStateOf(reminder?.type ?: "REMINDER") }
+    val savedDays = reminder?.recurrenceDaysOfWeek.orEmpty()
+    val position = monthlyPosition(savedDays)
+    val interval = com.example.data.model.intervalMinutes(savedDays)?.takeIf { reminder?.recurrenceType == "DAILY" }
+    val savedWindow = com.example.data.model.intervalWindow(savedDays)
+    var limitHours by remember { mutableStateOf(savedWindow != null) }
+    var windowStart by remember { mutableStateOf(savedWindow?.first ?: "08:00") }
+    var windowEnd by remember { mutableStateOf(savedWindow?.second ?: "23:00") }
+    var hoursUnit by remember { mutableStateOf((interval ?: 60) % 60 == 0) }
+    var frequency by remember { mutableIntStateOf(if (hoursUnit) (interval ?: 60) / 60 else interval ?: 1) }
+    var dayStep by remember { mutableIntStateOf(com.example.data.model.dayStride(savedDays)) }
+    var monthStep by remember { mutableIntStateOf(com.example.data.model.monthStride(savedDays)) }
+    var weeks by remember { mutableIntStateOf(weekInterval(savedDays)) }
+    var delayDays by remember { mutableIntStateOf(reminder?.afterDays?.takeIf { it > 0 } ?: 7) }
+    var byWeekday by remember { mutableStateOf(position != null) }
+    var monthDay by remember { mutableIntStateOf(reminder?.recurrenceDayOfMonth?.takeIf { it > 0 } ?: selectedDay) }
+    var ordinal by remember { mutableIntStateOf(position?.first ?: (selectedDay - 1) / 7 + 1) }
+    var weekday by remember { mutableIntStateOf(position?.second ?: initialCal.get(Calendar.DAY_OF_WEEK)) }
+    var selectedRecurrenceType by remember { mutableStateOf(
+        if (reminder?.recurrenceType == "MONTHLY" && savedDays == "m12") "YEARLY"
+        else if (interval != null) "INTERVAL" else if ((reminder?.afterDays ?: 0) > 0) "AFTER" else reminder?.recurrenceType ?: "ONCE"
+    ) }
+    var selectedType by remember { mutableStateOf(reminder?.type ?: defaultType) }
     var includeOnHolidays by remember { mutableStateOf(reminder?.includeOnHolidays ?: true) }
     var playAlarmSound by remember { mutableStateOf(reminder?.playAlarmSound ?: false) }
     var showHolidaysDialog by remember { mutableStateOf(false) }
@@ -355,6 +388,11 @@ fun AddEditReminderScreen(
             selectedDay = draft.dayOfMonth
             selectedHour = draft.hour
             selectedMinute = draft.minute
+            weeks = 1
+            dayStep = 1
+            monthStep = 1
+            byWeekday = false
+            monthDay = draft.dayOfMonth
             selectedRecurrenceType = draft.recurrenceType
             selectedType = draft.type
             includeOnHolidays = draft.includeOnHolidays
@@ -525,6 +563,51 @@ fun AddEditReminderScreen(
         }
     }
 
+    var showDeleteConfirmation by remember(reminder?.id) { mutableStateOf(false) }
+    if (showDeleteConfirmation && reminder != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = {
+                Text(
+                    text = "¿Eliminar recordatorio?",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = SpaceInk
+                )
+            },
+            text = {
+                Text(
+                    text = "Esta acción no se puede deshacer. ¿Estás seguro de que quieres eliminar el recordatorio \"${reminder.title}\"?",
+                    fontSize = 14.sp,
+                    color = SpaceSlate
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirmation = false
+                        onDelete(reminder)
+                        handleDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE53935),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Eliminar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmation = false }) {
+                    Text("Cancelar", color = SpaceBlue, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            containerColor = SpaceCanvas,
+            shape = RoundedCornerShape(20.dp)
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -533,7 +616,7 @@ fun AddEditReminderScreen(
                         text = if (reminder != null) "Editar Recordatorio" else "Nuevo Recordatorio",
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
-                        color = Color(0xFF1D1B20)
+                        color = SpaceInk
                     )
                 },
                 navigationIcon = {
@@ -541,16 +624,30 @@ fun AddEditReminderScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Volver",
-                            tint = Color(0xFF6750A4)
+                            tint = SpaceBlue
                         )
                     }
                 },
+                actions = {
+                    if (reminder != null) {
+                        IconButton(
+                            onClick = { showDeleteConfirmation = true },
+                            modifier = Modifier.testTag("delete_reminder_${reminder.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Eliminar recordatorio",
+                                tint = Color(0xFFE53935)
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFFFEF7FF)
+                    containerColor = SpaceCanvas
                 )
             )
         },
-        containerColor = Color(0xFFFEF7FF)
+        containerColor = SpaceCanvas
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -618,7 +715,61 @@ fun AddEditReminderScreen(
             ReminderRecurrenceSection(
                 context = context,
                 selectedRecurrenceType = selectedRecurrenceType,
+                singleOccurrence = reminder?.cloudId?.startsWith("occ_") == true,
                 onRecurrenceTypeChange = { selectedRecurrenceType = it },
+                ruleControls = {
+                    when (selectedRecurrenceType) {
+                        "DAILY" -> RuleChoice("Cada", dayStep, 365, { if (it == 1) "1 día" else "$it días" }) { dayStep = it }
+                        "WEEKLY" -> {
+                            RuleChoice("Cada", weeks, 52, { if (it == 1) "1 semana" else "$it semanas" }) { weeks = it }
+                            TextButton(onClick = {
+                                DatePickerDialog(context, { _, y, m, d ->
+                                    selectedYear = y
+                                    selectedMonth = m
+                                    selectedDay = d
+                                }, selectedYear, selectedMonth, selectedDay).show()
+                            }) { Text("Desde $formattedDateText") }
+                        }
+                        "INTERVAL" -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(!hoursUnit, { hoursUnit = false }, { Text("Minutos") })
+                                FilterChip(hoursUnit, { hoursUnit = true; frequency = frequency.coerceAtMost(24) }, { Text("Horas") })
+                            }
+                            RuleChoice("Repetir cada", frequency, if (hoursUnit) 24 else 120,
+                                { if (hoursUnit) "$it h" else "$it min" }) { frequency = it }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(checked = limitHours, onCheckedChange = { limitHours = it })
+                                Text("Limitar horario", modifier = Modifier.padding(start = 8.dp))
+                            }
+                            if (limitHours) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WindowTime("Desde", windowStart) { windowStart = it }
+                                    WindowTime("Hasta", windowEnd) { windowEnd = it }
+                                }
+                                Text(when {
+                                    windowStart == windowEnd -> "Elige dos horas distintas."
+                                    windowStart > windowEnd -> "La franja termina al día siguiente."
+                                    else -> "Cada día, los avisos comienzan a las $windowStart."
+                                }, fontSize = 12.sp)
+                            } else Text("Desde el primer aviso, incluso de noche.")
+                        }
+                        "AFTER" -> RuleChoice("Después de completar", delayDays, 365,
+                            { if (it == 1) "1 día" else "$it días" }) { delayDays = it }
+                        "YEARLY" -> Text("Cada año en la fecha de inicio. El 29 de febrero se usa el 28 en años no bisiestos.", fontSize = 12.sp)
+                        "MONTHLY" -> {
+                            RuleChoice("Cada", monthStep, 12, { if (it == 1) "1 mes" else "$it meses" }) { monthStep = it }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(!byWeekday, { byWeekday = false }, { Text("Día del mes") })
+                                FilterChip(byWeekday, { byWeekday = true }, { Text("Día de la semana") })
+                            }
+                            if (byWeekday) {
+                                RuleChoice("Posición", ordinal, 6, { ORDINALS[it - 1] }) { ordinal = it }
+                                RuleChoice("Día", weekday, 7, { WEEKDAY_NAMES[it - 1] }) { weekday = it }
+                                if (ordinal == 5) Text("Se omiten los meses sin quinto ${WEEKDAY_NAMES[weekday - 1]}.", fontSize = 12.sp)
+                            } else RuleChoice("Día de cada mes", monthDay, 31, { it.toString() }) { monthDay = it }
+                        }
+                    }
+                },
                 selectedYear = selectedYear,
                 selectedMonth = selectedMonth,
                 selectedDay = selectedDay,
@@ -686,7 +837,7 @@ fun AddEditReminderScreen(
 
             ReminderActionButtons(
                 isEditing = reminder != null,
-                canSave = canSave,
+                canSave = canSave && !(selectedRecurrenceType == "INTERVAL" && limitHours && windowStart == windowEnd),
                 onDismiss = handleDismiss,
                 onSaveClick = {
                     if (title.isNotBlank()) {
@@ -698,11 +849,6 @@ fun AddEditReminderScreen(
                             val dayTimes = weeklyDayTimesMap[firstDay]?.takeIf { it.isNotEmpty() }
                                 ?: (if (sameTimeForAllWeeklyDays && weeklyCommonTimesList.isNotEmpty()) weeklyCommonTimesList else listOf(String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)))
                             val firstTimeStr = dayTimes.firstOrNull() ?: String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
-                            val parts = firstTimeStr.split(":")
-                            finalHour = parts.getOrNull(0)?.toIntOrNull() ?: selectedHour
-                            finalMin = parts.getOrNull(1)?.toIntOrNull() ?: selectedMinute
-                        } else if (selectedRecurrenceType == "DAILY") {
-                            val firstTimeStr = recurrenceTimesList.firstOrNull() ?: String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
                             val parts = firstTimeStr.split(":")
                             finalHour = parts.getOrNull(0)?.toIntOrNull() ?: selectedHour
                             finalMin = parts.getOrNull(1)?.toIntOrNull() ?: selectedMinute
@@ -725,16 +871,33 @@ fun AddEditReminderScreen(
                             description,
                             targetCal.timeInMillis,
                             selectedCategory,
-                            selectedRecurrenceType,
-                            if (selectedRecurrenceType == "WEEKLY") selectedWeeklyDays.joinToString(",") else "",
-                            if (selectedRecurrenceType == "WEEKLY") 0 else if (selectedRecurrenceType == "MONTHLY") selectedDay else 0,
+                            when (selectedRecurrenceType) { "AFTER" -> "ONCE"; "INTERVAL" -> "DAILY"; "YEARLY" -> "MONTHLY"; else -> selectedRecurrenceType },
+                            when (selectedRecurrenceType) {
+                                "WEEKLY" -> selectedWeeklyDays.joinToString(",") + if (weeks > 1) ",w$weeks" else ""
+                                "YEARLY" -> "m12"
+                                "MONTHLY" -> listOfNotNull(if (byWeekday) "nth:$ordinal:$weekday" else null, if (monthStep > 1) "m$monthStep" else null).joinToString(",")
+                                "DAILY" -> if (dayStep > 1) "d$dayStep" else ""
+                                "INTERVAL" -> "interval:${frequency * (if (hoursUnit) 60 else 1)}" +
+                                    if (limitHours) "@$windowStart-$windowEnd" else ""
+                                "AFTER" -> "after:$delayDays"
+                                else -> ""
+                            },
+                            when {
+                                selectedRecurrenceType == "YEARLY" -> {
+                                    val sameDate = selectedYear == initialCal.get(Calendar.YEAR) &&
+                                        selectedMonth == initialCal.get(Calendar.MONTH) && selectedDay == initialCal.get(Calendar.DAY_OF_MONTH)
+                                    if (sameDate && savedDays == "m12") monthDay else selectedDay
+                                }
+                                selectedRecurrenceType == "MONTHLY" && !byWeekday -> monthDay
+                                else -> 0
+                            },
                             if (selectedRecurrenceType == "WEEKLY") {
                                 selectedWeeklyDays.flatMap { d ->
                                     val times = weeklyDayTimesMap[d]?.takeIf { it.isNotEmpty() }
                                         ?: (if (sameTimeForAllWeeklyDays && weeklyCommonTimesList.isNotEmpty()) weeklyCommonTimesList else listOf(String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)))
                                     times.map { t -> "$d-$t" }
                                 }.joinToString(",")
-                            } else if (selectedRecurrenceType == "DAILY") {
+                            } else if (selectedRecurrenceType in listOf("DAILY", "MONTHLY", "YEARLY")) {
                                 recurrenceTimesList.joinToString(",")
                             } else {
                                 ""
@@ -752,8 +915,43 @@ fun AddEditReminderScreen(
     }
 }
 
+internal val ORDINALS = listOf("primer", "segundo", "tercer", "cuarto", "quinto", "último")
+internal val WEEKDAY_NAMES = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+
+@Composable
+private fun WindowTime(label: String, value: String, onChange: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    OutlinedButton(onClick = {
+        TimePickerDialog(context, { _, h, m -> onChange(String.format(Locale.US, "%02d:%02d", h, m)) },
+            value.take(2).toInt(), value.takeLast(2).toInt(), true).show()
+    }) { Text("$label $value") }
+}
+
+@Composable
+private fun RuleChoice(label: String, value: Int, max: Int, format: (Int) -> String, onSelect: (Int) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp)
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(format(value))
+                Icon(Icons.Default.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 300.dp)) {
+                for (i in 1..max) DropdownMenuItem(text = { Text(format(i)) }, onClick = {
+                    onSelect(i)
+                    expanded = false
+                })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReminderRecurrenceSection(
+    singleOccurrence: Boolean,
+    ruleControls: @Composable () -> Unit,
     context: Context,
     selectedRecurrenceType: String,
     onRecurrenceTypeChange: (String) -> Unit,
@@ -783,24 +981,24 @@ private fun ReminderRecurrenceSection(
         text = "Repetición:",
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+        color = SpaceInk.copy(alpha = 0.6f)
     )
 
-    LazyRow(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(RECURRENCE_OPTIONS, key = { it.first }) { (optionType, label) ->
+        RECURRENCE_OPTIONS.take(if (singleOccurrence) 1 else RECURRENCE_OPTIONS.size).forEach { (optionType, label) ->
             val isSelected = selectedRecurrenceType == optionType
             ElevatedFilterChip(
                 selected = isSelected,
                 onClick = { onRecurrenceTypeChange(optionType) },
                 label = { Text(label) },
                 colors = FilterChipDefaults.elevatedFilterChipColors(
-                    selectedContainerColor = Color(0xFFEADDFF),
-                    selectedLabelColor = Color(0xFF21005D),
-                    containerColor = Color(0xFFF3EDF7),
-                    labelColor = Color(0xFF1D1B20)
+                    selectedContainerColor = SpaceIce,
+                    selectedLabelColor = Color(0xFF153B85),
+                    containerColor = SpaceMist,
+                    labelColor = SpaceInk
                 ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("recurrence_chip_$optionType")
@@ -808,13 +1006,14 @@ private fun ReminderRecurrenceSection(
         }
     }
 
+    ruleControls()
     when (selectedRecurrenceType) {
-        "ONCE" -> {
+        "ONCE", "AFTER", "INTERVAL" -> {
             Text(
-                text = "Programar para un momento exacto:",
+                text = if (selectedRecurrenceType == "AFTER") "Primer aviso. Los siguientes conservarán esta hora." else if (selectedRecurrenceType == "INTERVAL") "Primer aviso" else "Programar para un momento exacto:",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+                color = SpaceInk.copy(alpha = 0.6f)
             )
 
             DateTimePickerRow(
@@ -830,17 +1029,37 @@ private fun ReminderRecurrenceSection(
                 onTimeSelected = onTimeSelected
             )
         }
-        "DAILY" -> {
+        "DAILY", "MONTHLY", "YEARLY" -> {
+            Text("Fecha y hora de inicio", fontSize = 12.sp)
+            DateTimePickerRow(
+                context = context,
+                selectedYear = selectedYear,
+                selectedMonth = selectedMonth,
+                selectedDay = selectedDay,
+                selectedHour = selectedHour,
+                selectedMinute = selectedMinute,
+                formattedDateText = formattedDateText,
+                formattedTimeText = formattedTimeText,
+                onDateSelected = onDateSelected,
+                onTimeSelected = { h, m ->
+                    val previous = String.format(Locale.US, "%02d:%02d", selectedHour, selectedMinute)
+                    if (recurrenceTimesList == listOf(previous)) {
+                        onRecurrenceTimesChange(listOf(String.format(Locale.US, "%02d:%02d", h, m)))
+                    }
+                    onTimeSelected(h, m)
+                }
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Horas de repetición diaria:",
+                    text = "Horas de aviso:",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+                    color = SpaceInk.copy(alpha = 0.6f)
                 )
 
                 TextButton(
@@ -848,7 +1067,7 @@ private fun ReminderRecurrenceSection(
                         TimePickerDialog(
                             context,
                             { _, h, m ->
-                                val newTime = String.format(Locale.getDefault(), "%02d:%02d", h, m)
+                                val newTime = String.format(Locale.US, "%02d:%02d", h, m)
                                 if (!recurrenceTimesList.contains(newTime)) {
                                     onRecurrenceTimesChange((recurrenceTimesList + newTime).sorted())
                                 }
@@ -873,7 +1092,7 @@ private fun ReminderRecurrenceSection(
                 if (recurrenceTimesList.isEmpty()) {
                     item(key = "no_daily_times") {
                         Text(
-                            "No hay horas agregadas",
+                            "Se usará la hora de inicio",
                             color = Color.Gray,
                             fontSize = 13.sp,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
@@ -882,7 +1101,7 @@ private fun ReminderRecurrenceSection(
                 } else {
                     items(recurrenceTimesList, key = { it }) { timeStr ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEADDFF)),
+                            colors = CardDefaults.cardColors(containerColor = SpaceIce),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(
@@ -893,7 +1112,7 @@ private fun ReminderRecurrenceSection(
                                 Icon(
                                     imageVector = Icons.Default.AccessTime,
                                     contentDescription = null,
-                                    tint = Color(0xFF21005D),
+                                    tint = Color(0xFF153B85),
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -901,14 +1120,14 @@ private fun ReminderRecurrenceSection(
                                     text = timeStr,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF21005D)
+                                    color = Color(0xFF153B85)
                                 )
-                                if (recurrenceTimesList.size > 1) {
+                                if (recurrenceTimesList.isNotEmpty()) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Box(
                                         modifier = Modifier
                                             .size(16.dp)
-                                            .background(Color(0xFF21005D).copy(alpha = 0.15f), CircleShape)
+                                            .background(Color(0xFF153B85).copy(alpha = 0.15f), CircleShape)
                                             .clickable {
                                                 onRecurrenceTimesChange(recurrenceTimesList - timeStr)
                                             },
@@ -917,7 +1136,7 @@ private fun ReminderRecurrenceSection(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Eliminar hora",
-                                            tint = Color(0xFF21005D),
+                                            tint = Color(0xFF153B85),
                                             modifier = Modifier.size(10.dp)
                                         )
                                     }
@@ -933,7 +1152,7 @@ private fun ReminderRecurrenceSection(
                 text = "Días de repetición semanal:",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+                color = SpaceInk.copy(alpha = 0.6f)
             )
 
             LazyRow(
@@ -950,8 +1169,8 @@ private fun ReminderRecurrenceSection(
                             }
                         },
                         colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (selectedWeeklyDays == ALL_DAYS_SET) Color(0xFFEADDFF) else Color(0xFFF3EDF7),
-                            labelColor = if (selectedWeeklyDays == ALL_DAYS_SET) Color(0xFF21005D) else Color(0xFF1D1B20)
+                            containerColor = if (selectedWeeklyDays == ALL_DAYS_SET) SpaceIce else SpaceMist,
+                            labelColor = if (selectedWeeklyDays == ALL_DAYS_SET) Color(0xFF153B85) else SpaceInk
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("quick_filter_all_days")
@@ -967,8 +1186,8 @@ private fun ReminderRecurrenceSection(
                             }
                         },
                         colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (selectedWeeklyDays == WEEKDAYS_SET) Color(0xFFEADDFF) else Color(0xFFF3EDF7),
-                            labelColor = if (selectedWeeklyDays == WEEKDAYS_SET) Color(0xFF21005D) else Color(0xFF1D1B20)
+                            containerColor = if (selectedWeeklyDays == WEEKDAYS_SET) SpaceIce else SpaceMist,
+                            labelColor = if (selectedWeeklyDays == WEEKDAYS_SET) Color(0xFF153B85) else SpaceInk
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("quick_filter_weekdays")
@@ -984,8 +1203,8 @@ private fun ReminderRecurrenceSection(
                             }
                         },
                         colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (selectedWeeklyDays == WEEKEND_SET) Color(0xFFEADDFF) else Color(0xFFF3EDF7),
-                            labelColor = if (selectedWeeklyDays == WEEKEND_SET) Color(0xFF21005D) else Color(0xFF1D1B20)
+                            containerColor = if (selectedWeeklyDays == WEEKEND_SET) SpaceIce else SpaceMist,
+                            labelColor = if (selectedWeeklyDays == WEEKEND_SET) Color(0xFF153B85) else SpaceInk
                         ),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("quick_filter_weekends")
@@ -1004,7 +1223,7 @@ private fun ReminderRecurrenceSection(
                         modifier = Modifier
                             .size(38.dp)
                             .background(
-                                color = if (isDaySelected) Color(0xFF6750A4) else Color(0xFFF3EDF7),
+                                color = if (isDaySelected) SpaceBlue else SpaceMist,
                                 shape = CircleShape
                             )
                             .clickable { onToggleWeeklyDay(dayVal) },
@@ -1012,7 +1231,7 @@ private fun ReminderRecurrenceSection(
                     ) {
                         Text(
                             text = nameSymbol,
-                            color = if (isDaySelected) Color.White else Color(0xFF1D1B20),
+                            color = if (isDaySelected) Color.White else SpaceInk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -1026,7 +1245,7 @@ private fun ReminderRecurrenceSection(
                 text = "Configuración de horario:",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+                color = SpaceInk.copy(alpha = 0.6f)
             )
 
             Row(
@@ -1045,10 +1264,10 @@ private fun ReminderRecurrenceSection(
                         )
                     },
                     colors = FilterChipDefaults.elevatedFilterChipColors(
-                        selectedContainerColor = Color(0xFFEADDFF),
-                        selectedLabelColor = Color(0xFF21005D),
-                        containerColor = Color(0xFFF3EDF7),
-                        labelColor = Color(0xFF1D1B20)
+                        selectedContainerColor = SpaceIce,
+                        selectedLabelColor = Color(0xFF153B85),
+                        containerColor = SpaceMist,
+                        labelColor = SpaceInk
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).testTag("weekly_same_time_mode_chip")
@@ -1066,10 +1285,10 @@ private fun ReminderRecurrenceSection(
                         )
                     },
                     colors = FilterChipDefaults.elevatedFilterChipColors(
-                        selectedContainerColor = Color(0xFFEADDFF),
-                        selectedLabelColor = Color(0xFF21005D),
-                        containerColor = Color(0xFFF3EDF7),
-                        labelColor = Color(0xFF1D1B20)
+                        selectedContainerColor = SpaceIce,
+                        selectedLabelColor = Color(0xFF153B85),
+                        containerColor = SpaceMist,
+                        labelColor = SpaceInk
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).testTag("weekly_custom_time_mode_chip")
@@ -1082,8 +1301,8 @@ private fun ReminderRecurrenceSection(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
-                    border = BorderStroke(1.dp, Color(0xFFD0BCFF))
+                    colors = CardDefaults.cardColors(containerColor = SpaceMist),
+                    border = BorderStroke(1.dp, Color(0xFF88DFFF))
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -1095,7 +1314,7 @@ private fun ReminderRecurrenceSection(
                                 text = "Hora de activación general:",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF21005D)
+                                color = Color(0xFF153B85)
                             )
 
                             TextButton(
@@ -1155,7 +1374,7 @@ private fun ReminderRecurrenceSection(
                                 .fillMaxWidth()
                                 .testTag("weekly_common_time_picker"),
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEADDFF))
+                            colors = CardDefaults.cardColors(containerColor = SpaceIce)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1168,7 +1387,7 @@ private fun ReminderRecurrenceSection(
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .background(Color(0xFF6750A4), RoundedCornerShape(10.dp)),
+                                            .background(SpaceBlue, RoundedCornerShape(10.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -1185,18 +1404,18 @@ private fun ReminderRecurrenceSection(
                                                 ?: String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute),
                                             fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF21005D)
+                                            color = Color(0xFF153B85)
                                         )
                                         Text(
                                             text = "Fijar hora para todos los días elegidos",
                                             fontSize = 11.sp,
-                                            color = Color(0xFF49454F)
+                                            color = SpaceSlate
                                         )
                                     }
                                 }
                                 Button(
                                     onClick = openPrimaryCommonTimePicker,
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = SpaceBlue),
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
@@ -1213,7 +1432,7 @@ private fun ReminderRecurrenceSection(
                                 text = "Horas programadas simultáneas para cada día:",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF49454F)
+                                color = SpaceSlate
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             LazyRow(
@@ -1223,7 +1442,7 @@ private fun ReminderRecurrenceSection(
                             ) {
                                 items(weeklyCommonTimesList, key = { it }) { timeStr ->
                                     Card(
-                                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEADDFF)),
+                                        colors = CardDefaults.cardColors(containerColor = SpaceIce),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Row(
@@ -1233,7 +1452,7 @@ private fun ReminderRecurrenceSection(
                                             Icon(
                                                 imageVector = Icons.Default.AccessTime,
                                                 contentDescription = null,
-                                                tint = Color(0xFF21005D),
+                                                tint = Color(0xFF153B85),
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -1241,13 +1460,13 @@ private fun ReminderRecurrenceSection(
                                                 text = timeStr,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF21005D)
+                                                color = Color(0xFF153B85)
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Box(
                                                 modifier = Modifier
                                                     .size(16.dp)
-                                                    .background(Color(0xFF21005D).copy(alpha = 0.15f), CircleShape)
+                                                    .background(Color(0xFF153B85).copy(alpha = 0.15f), CircleShape)
                                                     .clickable {
                                                         val updated = weeklyCommonTimesList - timeStr
                                                         if (updated.isNotEmpty()) {
@@ -1259,7 +1478,7 @@ private fun ReminderRecurrenceSection(
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
                                                     contentDescription = "Eliminar hora",
-                                                    tint = Color(0xFF21005D),
+                                                    tint = Color(0xFF153B85),
                                                     modifier = Modifier.size(10.dp)
                                                 )
                                             }
@@ -1284,7 +1503,7 @@ private fun ReminderRecurrenceSection(
                         Text(
                             text = "✓ Se aplicará a las ${weeklyCommonTimesList.joinToString(" y ")} en: $daysSummary.",
                             fontSize = 11.sp,
-                            color = Color(0xFF6750A4),
+                            color = SpaceBlue,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -1293,8 +1512,8 @@ private fun ReminderRecurrenceSection(
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
-                    border = BorderStroke(1.dp, Color(0xFFEADDFF))
+                    colors = CardDefaults.cardColors(containerColor = SpaceMist),
+                    border = BorderStroke(1.dp, SpaceIce)
                 ) {
                     Row(
                         modifier = Modifier
@@ -1308,12 +1527,12 @@ private fun ReminderRecurrenceSection(
                                 text = "Fijar una misma hora para todos:",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = Color(0xFF1D1B20)
+                                color = SpaceInk
                             )
                             Text(
                                 text = "Aplica una hora a todos los días de una sola vez.",
                                 fontSize = 11.sp,
-                                color = Color(0xFF49454F)
+                                color = SpaceSlate
                             )
                         }
                         Button(
@@ -1330,7 +1549,7 @@ private fun ReminderRecurrenceSection(
                                     true
                                 ).show()
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4)),
+                            colors = ButtonDefaults.buttonColors(containerColor = SpaceBlue),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.testTag("apply_time_to_all_weekly_button")
@@ -1348,7 +1567,7 @@ private fun ReminderRecurrenceSection(
                     text = "Configurar horas por día:",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1D1B20)
+                    color = SpaceInk
                 )
 
                 val sortedSelectedDays = remember(selectedWeeklyDays) {
@@ -1364,8 +1583,8 @@ private fun ReminderRecurrenceSection(
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF7FF)),
-                            border = BorderStroke(1.dp, Color(0xFFCAC4D0))
+                            colors = CardDefaults.cardColors(containerColor = SpaceCanvas),
+                            border = BorderStroke(1.dp, Color(0xFFC6D5EC))
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp)
@@ -1379,7 +1598,7 @@ private fun ReminderRecurrenceSection(
                                         text = dayName,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
-                                        color = Color(0xFF6750A4)
+                                        color = SpaceBlue
                                     )
 
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1393,7 +1612,7 @@ private fun ReminderRecurrenceSection(
                                             },
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Copiar a todos", fontSize = 11.sp, color = Color(0xFF6750A4))
+                                            Text("Copiar a todos", fontSize = 11.sp, color = SpaceBlue)
                                         }
 
                                         TextButton(
@@ -1433,7 +1652,7 @@ private fun ReminderRecurrenceSection(
                                 ) {
                                     items(dayTimes, key = { it }) { timeStr ->
                                         Card(
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFFEADDFF)),
+                                            colors = CardDefaults.cardColors(containerColor = SpaceIce),
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Row(
@@ -1444,7 +1663,7 @@ private fun ReminderRecurrenceSection(
                                                 Icon(
                                                     imageVector = Icons.Default.AccessTime,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF21005D),
+                                                    tint = Color(0xFF153B85),
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
@@ -1452,14 +1671,14 @@ private fun ReminderRecurrenceSection(
                                                     text = timeStr,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF21005D)
+                                                    color = Color(0xFF153B85)
                                                 )
                                                 if (dayTimes.size > 1) {
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Box(
                                                         modifier = Modifier
                                                             .size(14.dp)
-                                                            .background(Color(0xFF21005D).copy(alpha = 0.15f), CircleShape)
+                                                            .background(Color(0xFF153B85).copy(alpha = 0.15f), CircleShape)
                                                             .clickable {
                                                                 val updatedList = dayTimes - timeStr
                                                                 val newMap = weeklyDayTimesMap.toMutableMap()
@@ -1471,7 +1690,7 @@ private fun ReminderRecurrenceSection(
                                                         Icon(
                                                             imageVector = Icons.Default.Close,
                                                             contentDescription = "Eliminar hora",
-                                                            tint = Color(0xFF21005D),
+                                                            tint = Color(0xFF153B85),
                                                             modifier = Modifier.size(8.dp)
                                                         )
                                                     }
@@ -1486,38 +1705,7 @@ private fun ReminderRecurrenceSection(
                 }
             }
         }
-        "MONTHLY" -> {
-            Text(
-                text = "Elegir fecha y hora de repetición mensual (el calendario define el día del mes):",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
-            )
 
-            DateTimePickerRow(
-                context = context,
-                selectedYear = selectedYear,
-                selectedMonth = selectedMonth,
-                selectedDay = selectedDay,
-                selectedHour = selectedHour,
-                selectedMinute = selectedMinute,
-                formattedDateText = formattedDateText,
-                formattedTimeText = formattedTimeText,
-                onDateSelected = onDateSelected,
-                onTimeSelected = onTimeSelected
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Se repetirá el día $selectedDay de cada mes a las $formattedTimeText.",
-                fontSize = 13.sp,
-                color = Color(0xFF6750A4),
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 
@@ -1553,7 +1741,7 @@ private fun DateTimePickerRow(
                 .testTag("date_picker_trigger"),
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFFEADDFF)
+                containerColor = SpaceIce
             )
         ) {
             Row(
@@ -1566,7 +1754,7 @@ private fun DateTimePickerRow(
                 Icon(
                     imageVector = Icons.Default.CalendarToday,
                     contentDescription = "Cambiar fecha",
-                    tint = Color(0xFF21005D),
+                    tint = Color(0xFF153B85),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1574,7 +1762,7 @@ private fun DateTimePickerRow(
                     text = formattedDateText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF21005D)
+                    color = Color(0xFF153B85)
                 )
             }
         }
@@ -1594,7 +1782,7 @@ private fun DateTimePickerRow(
                 .testTag("time_picker_trigger"),
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFFEADDFF)
+                containerColor = SpaceIce
             )
         ) {
             Row(
@@ -1607,7 +1795,7 @@ private fun DateTimePickerRow(
                 Icon(
                     imageVector = Icons.Default.AccessTime,
                     contentDescription = "Cambiar hora",
-                    tint = Color(0xFF21005D),
+                    tint = Color(0xFF153B85),
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1615,7 +1803,7 @@ private fun DateTimePickerRow(
                     text = formattedTimeText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF21005D)
+                    color = Color(0xFF153B85)
                 )
             }
         }
@@ -1640,7 +1828,7 @@ private fun ReminderHolidaysSection(
         colors = CardDefaults.cardColors(
             containerColor = if (includeOnHolidays) Color(0xFFF6F2FA) else Color(0xFFFFF8E1)
         ),
-        border = BorderStroke(1.dp, if (includeOnHolidays) Color(0xFFE8DEF8) else Color(0xFFFFD54F))
+        border = BorderStroke(1.dp, if (includeOnHolidays) Color(0xFFC5F4EF) else Color(0xFFFFD54F))
     ) {
         Column(
             modifier = Modifier
@@ -1663,12 +1851,12 @@ private fun ReminderHolidaysSection(
                             text = "Incluir en días festivos",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF1D1B20)
+                            color = SpaceInk
                         )
                         Text(
                             text = "Días festivos oficiales de Colombia",
                             fontSize = 11.sp,
-                            color = Color(0xFF49454F)
+                            color = SpaceSlate
                         )
                     }
                 }
@@ -1684,7 +1872,7 @@ private fun ReminderHolidaysSection(
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (includeOnHolidays) Color(0xFFEDE7F6) else Color(0xFFFFECB3),
+                color = if (includeOnHolidays) Color(0xFFE0EBFF) else Color(0xFFFFECB3),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1754,14 +1942,14 @@ private fun ReminderHolidaysSection(
                 Icon(
                     imageVector = Icons.Default.CalendarMonth,
                     contentDescription = null,
-                    tint = Color(0xFF6750A4),
+                    tint = SpaceBlue,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Ver lista de festivos en Colombia ($selectedYear)",
                     fontSize = 11.5.sp,
-                    color = Color(0xFF6750A4),
+                    color = SpaceBlue,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -1782,11 +1970,11 @@ private fun ReminderAlarmSoundSection(
             .testTag("alarm_sound_settings_card"),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (playAlarmSound) Color(0xFFEDE7F6) else Color(0xFFF6F2FA)
+            containerColor = if (playAlarmSound) Color(0xFFE0EBFF) else Color(0xFFF6F2FA)
         ),
         border = BorderStroke(
             width = if (playAlarmSound) 1.5.dp else 1.dp,
-            color = if (playAlarmSound) Color(0xFF6750A4) else Color(0xFFE8DEF8)
+            color = if (playAlarmSound) SpaceBlue else Color(0xFFC5F4EF)
         )
     ) {
         Column(
@@ -1808,7 +1996,7 @@ private fun ReminderAlarmSoundSection(
                         modifier = Modifier
                             .size(38.dp)
                             .background(
-                                color = if (playAlarmSound) Color(0xFF6750A4) else Color(0xFFE8DEF8),
+                                color = if (playAlarmSound) SpaceBlue else Color(0xFFC5F4EF),
                                 shape = RoundedCornerShape(10.dp)
                             ),
                         contentAlignment = Alignment.Center
@@ -1816,7 +2004,7 @@ private fun ReminderAlarmSoundSection(
                         Icon(
                             imageVector = if (playAlarmSound) Icons.Default.AlarmOn else Icons.Default.NotificationsNone,
                             contentDescription = null,
-                            tint = if (playAlarmSound) Color.White else Color(0xFF6750A4),
+                            tint = if (playAlarmSound) Color.White else SpaceBlue,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1825,12 +2013,12 @@ private fun ReminderAlarmSoundSection(
                             text = "Sonido de alarma al notificar",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = Color(0xFF1D1B20)
+                            color = SpaceInk
                         )
                         Text(
                             text = "Solo para este recordatorio",
                             fontSize = 11.sp,
-                            color = Color(0xFF49454F)
+                            color = SpaceSlate
                         )
                     }
                 }
@@ -1848,7 +2036,7 @@ private fun ReminderAlarmSoundSection(
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (playAlarmSound) Color(0xFFD0BCFF).copy(alpha = 0.45f) else Color(0xFFEDE7F6),
+                color = if (playAlarmSound) Color(0xFF88DFFF).copy(alpha = 0.45f) else Color(0xFFE0EBFF),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1859,7 +2047,7 @@ private fun ReminderAlarmSoundSection(
                     Icon(
                         imageVector = if (playAlarmSound) Icons.Default.VolumeUp else Icons.Default.Notifications,
                         contentDescription = null,
-                        tint = if (playAlarmSound) Color(0xFF21005D) else Color(0xFF4A148C),
+                        tint = if (playAlarmSound) Color(0xFF153B85) else Color(0xFF4A148C),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -1870,7 +2058,7 @@ private fun ReminderAlarmSoundSection(
                         },
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (playAlarmSound) Color(0xFF21005D) else Color(0xFF4A148C)
+                        color = if (playAlarmSound) Color(0xFF153B85) else Color(0xFF4A148C)
                     )
                 }
             }
@@ -1887,7 +2075,7 @@ private fun ReminderTypeSelector(
         text = "Tipo de registro:",
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+        color = SpaceInk.copy(alpha = 0.6f)
     )
 
     Row(
@@ -1903,9 +2091,9 @@ private fun ReminderTypeSelector(
                     .clickable { onTypeSelected(typeVal) },
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isSelected) Color(0xFF6750A4) else Color(0xFFFEF7FF)
+                    containerColor = if (isSelected) SpaceBlue else SpaceCanvas
                 ),
-                border = BorderStroke(1.dp, if (isSelected) Color(0xFF6750A4) else Color(0xFFCAC4D0))
+                border = BorderStroke(1.dp, if (isSelected) SpaceBlue else Color(0xFFC6D5EC))
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -1913,7 +2101,7 @@ private fun ReminderTypeSelector(
                 ) {
                     Text(
                         text = typeLabel,
-                        color = if (isSelected) Color.White else Color(0xFF1D1B20),
+                        color = if (isSelected) Color.White else SpaceInk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
@@ -1929,7 +2117,7 @@ private fun ReminderTypeSelector(
             "La tarea se mostrará como activa hasta que la marques manualmente como completada."
         },
         fontSize = 11.sp,
-        color = Color(0xFF49454F),
+        color = SpaceSlate,
         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
     )
 }
@@ -1955,16 +2143,16 @@ private fun ReminderActionButtons(
                 .height(48.dp)
                 .testTag("dismiss_add_dialog"),
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Color(0xFF6750A4))
+            border = BorderStroke(1.dp, SpaceBlue)
         ) {
-            Text("Cancelar", color = Color(0xFF6750A4), fontWeight = FontWeight.SemiBold)
+            Text("Cancelar", color = SpaceBlue, fontWeight = FontWeight.SemiBold)
         }
 
         Button(
             onClick = onSaveClick,
             enabled = canSave,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF6750A4),
+                containerColor = SpaceBlue,
                 contentColor = Color.White
             ),
             shape = RoundedCornerShape(12.dp),

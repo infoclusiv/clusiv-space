@@ -36,7 +36,6 @@ class GreetingScreenshotTest {
         ReminderCard(
           reminder = sampleReminder,
           onToggleCompletion = {},
-          onDelete = {},
           onEdit = {}
         )
       }

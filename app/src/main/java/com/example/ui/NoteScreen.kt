@@ -33,12 +33,13 @@ import com.example.util.ImageAttachmentHelper
 @Composable
 fun AddEditNoteScreen(
     note: Note?,
+    defaultCategory: String = "General",
     onDismiss: () -> Unit,
     onSave: (title: String, content: String, category: String, imageUris: String) -> Unit
 ) {
     var title by rememberSaveable(note?.id) { mutableStateOf(note?.title ?: "") }
     var content by rememberSaveable(note?.id) { mutableStateOf(note?.content ?: "") }
-    var category by rememberSaveable(note?.id) { mutableStateOf(note?.category ?: "General") }
+    var category by rememberSaveable(note?.id) { mutableStateOf(note?.category ?: defaultCategory) }
     var encodedImages by rememberSaveable(note?.id) { mutableStateOf(note?.imageUris ?: "") }
     val imagePaths = remember(encodedImages) { ImageAttachmentHelper.parseImagePaths(encodedImages) }
 
@@ -51,7 +52,7 @@ fun AddEditNoteScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF7FF)),
+            colors = CardDefaults.cardColors(containerColor = SpaceCanvas),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
             Column(
@@ -64,7 +65,7 @@ fun AddEditNoteScreen(
                     text = if (note == null) "Nueva Nota" else "Editar Nota",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1D1B20),
+                    color = SpaceInk,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
@@ -123,12 +124,12 @@ fun AddEditNoteScreen(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancelar", color = Color(0xFF49454F))
+                        Text("Cancelar", color = SpaceSlate)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onSave(title, content, category, encodedImages) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4)),
+                        colors = ButtonDefaults.buttonColors(containerColor = SpaceBlue),
                         modifier = Modifier.testTag("save_note_button")
                     ) {
                         Text("Guardar")
@@ -173,7 +174,7 @@ fun NotesScreen(
             text = "MIS NOTAS",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF49454F),
+            color = SpaceSlate,
             letterSpacing = 1.sp,
             modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
         )
@@ -188,7 +189,7 @@ fun NotesScreen(
                     if (selectedTabIndex < tabPositions.size) {
                         TabRowDefaults.Indicator(
                             Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                            color = Color(0xFF6750A4)
+                            color = SpaceBlue
                         )
                     }
                 }
@@ -221,12 +222,12 @@ fun NotesScreen(
                         imageVector = Icons.Default.Notes,
                         contentDescription = null,
                         modifier = Modifier.size(64.dp),
-                        tint = Color(0xFFCAC4D0)
+                        tint = Color(0xFFC6D5EC)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "No hay notas aquí.",
-                        color = Color(0xFF49454F),
+                        color = SpaceSlate,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -264,7 +265,7 @@ fun NoteCard(note: Note, onClick: () -> Unit, onDeleteClick: () -> Unit) {
             .fillMaxWidth()
             .clickable { onClick() },
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EDF7)),
+        colors = CardDefaults.cardColors(containerColor = SpaceMist),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
@@ -279,7 +280,7 @@ fun NoteCard(note: Note, onClick: () -> Unit, onDeleteClick: () -> Unit) {
                     text = note.title.ifBlank { "Sin título" },
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = Color(0xFF1D1B20),
+                    color = SpaceInk,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -295,14 +296,14 @@ fun NoteCard(note: Note, onClick: () -> Unit, onDeleteClick: () -> Unit) {
             }
             if (note.category.isNotBlank()) {
                 Surface(
-                    color = Color(0xFFD0BCFF).copy(alpha = 0.3f),
+                    color = Color(0xFF88DFFF).copy(alpha = 0.3f),
                     shape = RoundedCornerShape(4.dp),
                     modifier = Modifier.padding(vertical = 4.dp)
                 ) {
                     Text(
                         text = note.category,
                         fontSize = 10.sp,
-                        color = Color(0xFF381E72),
+                        color = Color(0xFF002F56),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         fontWeight = FontWeight.Bold
                     )
@@ -312,7 +313,7 @@ fun NoteCard(note: Note, onClick: () -> Unit, onDeleteClick: () -> Unit) {
             Text(
                 text = note.content,
                 fontSize = 14.sp,
-                color = Color(0xFF49454F),
+                color = SpaceSlate,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -327,7 +328,7 @@ fun NoteCard(note: Note, onClick: () -> Unit, onDeleteClick: () -> Unit) {
             Text(
                 text = formattedDate,
                 fontSize = 11.sp,
-                color = Color(0xFF49454F).copy(alpha = 0.7f)
+                color = SpaceSlate.copy(alpha = 0.7f)
             )
         }
     }

@@ -16,6 +16,49 @@ const [emulatorHost, emulatorPortStr] = (
 ).split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
 
+for (const preference of ["categoryPauses", "categoryCatalog"])
+test(`Only the owner can read and update ${preference}`, async () => {
+  const ref = uid => testEnv.authenticatedContext(uid).firestore()
+    .doc(`users/${ALICE_UID}/preferences/${preference}`);
+  const owner = ref(ALICE_UID), other = ref(BOB_UID);
+  await assertSucceeds(owner.set({ names: ["Home"] }));
+  await assertSucceeds(owner.get());
+  await assertFails(other.get());
+  await assertFails(other.set({ names: [] }));
+  await assertFails(owner.set({ names: "Home" }));
+  await assertSucceeds(owner.set({ names: [] }));
+});
+
+test("Map notes are private and scoped by account", async () => {
+  const notes = uid => testEnv.authenticatedContext(uid).firestore().collection(`users/${ALICE_UID}/mapNotes`);
+  const owner = notes(ALICE_UID), other = notes(BOB_UID);
+  const part = {revision:1,count:1,payload:"{}"};
+  await assertSucceeds(owner.doc("car_0").set(part));
+  await assertSucceeds(owner.get());
+  await assertFails(other.get());
+  await assertFails(other.doc("car_0").set(part));
+  await assertFails(other.doc("car_0").delete());
+  await assertFails(owner.doc("car_0").set({...part,count:41}));
+  await assertSucceeds(owner.doc("car_0").delete());
+});
+
+test("Projects only accept tasks belonging to the same account and category", async () => {
+  const db = uid => testEnv.authenticatedContext(uid).firestore();
+  const path = `users/${ALICE_UID}/projects/p1`;
+  const project = db(ALICE_UID).doc(path);
+  const task = db(ALICE_UID).doc(`users/${ALICE_UID}/reminders/t1`);
+  await assertFails(project.set({category:"General", name:""}));
+  await assertSucceeds(project.set({category:"General", name:"Analytics"}));
+  await assertFails(db(BOB_UID).doc(path).get());
+  await assertFails(db(BOB_UID).doc(path).update({name:"Other"}));
+  await assertFails(task.set(validReminderPayload(ALICE_UID,{projectId:"p1"})));
+  await assertFails(task.set(validReminderPayload(ALICE_UID,{projectId:"p1",type:"TASK",category:"Other"})));
+  await assertSucceeds(task.set(validReminderPayload(ALICE_UID,{projectId:"p1",type:"TASK"})));
+  await assertFails(task.update({projectId:"missing"}));
+  await assertSucceeds(task.update({completed:true}));
+  await assertSucceeds(task.update({projectId:""}));
+});
+
 function validReminderPayload(uid, overrides = {}) {
   const now = new Date(Date.now() - 1000);
   return {

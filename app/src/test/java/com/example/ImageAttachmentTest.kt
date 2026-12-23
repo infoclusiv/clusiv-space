@@ -119,6 +119,7 @@ class ImageAttachmentTest {
                 AddEditReminderScreen(
                     reminder = null,
                     onDismiss = {},
+                    onDelete = {},
                     onSave = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }

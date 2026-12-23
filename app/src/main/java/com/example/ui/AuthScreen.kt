@@ -255,9 +255,9 @@ fun AuthScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF101522),
+                color = Color.White,
                 shadowElevation = 8.dp,
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, Color(0xFFDDE6F4)),
                 modifier = Modifier.size(84.dp)
             ) {
                 Image(
